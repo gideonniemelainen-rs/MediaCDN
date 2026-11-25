@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deliveryBase, isEnabled } from '../deliveries'
-import { applySettings, createSyncGate, getSettingsState, loadSettings, playerSettings, resetSettings, settingsVersion } from './store'
+import { applySettings, createSyncGate, getOverrides, getRevisions, getSettingsState, loadSettings, playerSettings, recordWrite, resetSettings, settingsVersion } from './store'
 
 afterEach(() => {
   resetSettings()
@@ -125,5 +125,48 @@ describe('createSyncGate', () => {
     t += 1
     expect(allowed()).toBe(true)
     expect(allowed()).toBe(false)
+  })
+})
+
+describe('a write made from this tab', () => {
+  it('is the truth for its group at once, with the group\'s new revision, and the deliveries follow', async () => {
+    await loadSettings(reply({ revision: 2, overrides: { player: { adsEnabled: false } }, revisions: { player: 2 } }))
+    recordWrite('deliveries', { 'local.enabled': false }, 5)
+    expect(getOverrides()).toEqual({ player: { adsEnabled: false }, deliveries: { 'local.enabled': false } })
+    expect(getRevisions()).toEqual({ player: 2, deliveries: 5 })
+    expect(getSettingsState()).toEqual({ status: 'ready', revision: 5 })
+    expect(isEnabled('local')).toBe(false)
+  })
+
+  it('is not undone by a read that began before it', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const stale = vi.fn(async () => {
+      await gate
+      return new Response(JSON.stringify(doc(1)))
+    })
+    const reading = loadSettings(stale)
+    recordWrite('deliveries', { 'local.enabled': false }, 2)
+    release()
+    await reading
+    expect(isEnabled('local')).toBe(false)
+    expect(getSettingsState().revision).toBe(2)
+    await loadSettings(reply({ revision: 2, overrides: { deliveries: { 'local.enabled': false } }, revisions: { deliveries: 2 } }))
+    expect(isEnabled('local')).toBe(false)
+  })
+
+  it('does not outlive a reset', () => {
+    recordWrite('player', { adsEnabled: false }, 3)
+    resetSettings()
+    expect(getOverrides()).toEqual({})
+    expect(getRevisions()).toEqual({})
+  })
+})
+
+describe('the revisions a read brings', () => {
+  it('are kept per group, for the next write\'s If-Match', async () => {
+    await loadSettings(reply({ revision: 9, overrides: { deliveries: { 'local.enabled': false }, origin: { liveWindow: 8 } }, revisions: { deliveries: 4, origin: 9 } }))
+    expect(getRevisions()).toEqual({ deliveries: 4, origin: 9 })
+    expect(getOverrides().origin).toEqual({ liveWindow: 8 })
   })
 })

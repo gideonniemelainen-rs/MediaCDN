@@ -6,6 +6,6 @@ import { getSettingsState, settingsVersion, subscribeSettings } from './store'
  * the deliveries helpers during render: they are current whenever this hook has just rendered.
  */
 export function useSettings() {
-  useSyncExternalStore(subscribeSettings, settingsVersion)
+  useSyncExternalStore(subscribeSettings, settingsVersion, settingsVersion)
   return getSettingsState()
 }

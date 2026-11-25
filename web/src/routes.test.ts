@@ -7,6 +7,8 @@ describe('routeFor', () => {
     expect(routeFor('/upload')).toBe('upload')
     expect(routeFor('/upload/')).toBe('upload')
     expect(routeFor('/analysis/')).toBe('analysis')
+    expect(routeFor('/settings')).toBe('settings')
+    expect(routeFor('/settings/')).toBe('settings')
   })
   it('falls back to the player for unknown paths', () => {
     expect(routeFor('/nope')).toBe('player')

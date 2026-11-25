@@ -4,7 +4,7 @@ import { getAuth, refreshAuth, subscribeAuth } from './store'
 let asked = false
 
 export function useAuth() {
-  const state = useSyncExternalStore(subscribeAuth, getAuth)
+  const state = useSyncExternalStore(subscribeAuth, getAuth, getAuth)
   useEffect(() => {
     if (asked) return
     asked = true

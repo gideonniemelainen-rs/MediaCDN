@@ -1,0 +1,18 @@
+/* Settings page. Scoped under .settings-page; same dark palette as the other pages. */
+.settings-page { --ok: #3fb950; --bad: #ff7b7b; --warn: #f5a623; --card: #181818; --line: #2a2a2a; height: 100%; overflow: auto; }
+.settings-page .st-main { max-width: 900px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.settings-page h1 { font-size: 18px; margin: 4px 0; }
+.settings-page .muted { color: #999; margin: 0; }
+.settings-page .notice { margin: 0; padding: 8px 10px; border-radius: 6px; background: #2b2412; color: #f2d58a; border: 1px solid #4a3d16; }
+.settings-page .notice.bad { background: #2e1717; color: #ffb0b0; border-color: #5a2a2a; }
+.settings-page .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.settings-page .card h2 { font-size: 15px; margin: 0 0 4px; }
+.settings-page .card-actions { display: flex; gap: 8px; align-items: center; padding-top: 10px; flex-wrap: wrap; }
+.settings-page .card-actions .status { color: #999; }
+.settings-page .card-actions .status.ok { color: var(--ok); }
+.settings-page .card-actions .status.bad { color: var(--bad); }
+.settings-page .chip { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 11px; background: #2a2a2a; color: #bbb; }
+.settings-page .chip.overridden { background: #12202f; color: #7ab7ff; }
+.settings-page .link-button { background: none; border: 0; color: #7ab7ff; cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.settings-page .link-button:disabled { color: #777; cursor: not-allowed; text-decoration: none; }
+.settings-page button { font: inherit; }

@@ -3,7 +3,7 @@ import {
   type Delivery, type Transport,
 } from '@shared/deliveries.ts'
 import { indexLocation } from '@shared/title-layout.ts'
-import { resolve, type Values } from '@shared/settings.ts'
+import { resolve, type Value, type Values } from '@shared/settings.ts'
 
 export { DELIVERIES, INDEXED_DELIVERIES, TRANSPORTS, isIndexed }
 export type { Delivery, Transport }
@@ -69,6 +69,9 @@ export function setDeliveryOverrides(overrides?: Values) {
   version++
   listeners.forEach((l) => l())
 }
+
+/** What the build says for one deliveries setting (`s3-near.base`, `local.enabled`), ignoring any override. For showing the default next to an overridden value. */
+export const defaultOf = (key: string): Value | undefined => DEFAULTS[key]
 
 /** Changes whenever the table does (a base or an enabled flag), for a hook that must react to it. */
 export const deliveriesVersion = () => version
