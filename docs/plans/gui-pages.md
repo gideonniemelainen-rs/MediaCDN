@@ -1,0 +1,89 @@
+# Step 5: the Settings and Workflows pages
+
+Status: planned 2026-11-25, decisions settled (listed at the end), nothing built. Fifth of six steps toward a GUI-driven tool; steps 1-4 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md` and `workflows.md` (all built). Terms are in `CONTEXT.md`. Step 6 is the stage hand-off cleanup.
+
+## Why
+
+The two APIs exist and are tested, but nothing uses them except tests and the browser console: settings are changed with a `fetch(...)` pasted into the console, and workflows with `curl`. This step is the part the whole refactor was for: the runbook becomes two pages.
+
+## What exists to build on
+
+- **Pages are pathnames, no router** (`web/src/routes.ts`, `main.tsx`): add two ids and two entries. Links are plain anchors.
+- **Auth**: `RequireAuth` gates a page on a session; `useAuth()` gives `user.role`. Workflows are admin-only on the server (403 otherwise); `GET /settings` is public and writes are admin-only.
+- **The schemas are already shared**: `GROUPS`, `validateField`, `validateGroup`, `resolve` (`shared/src/settings.ts`) and `WORKFLOWS`, `validateParams`, `stagesFor`, `isDryRun` (`shared/src/workflows.ts`), importable as `@shared/...`. The pages draw forms from them, so a form and the server can never disagree about what is valid.
+- **The Upload page's parts are mostly reusable**: `WorkflowGraph` takes only `stages`; `StageDetails` is keyed to the *upload* stage ids (`probe`, `package`, `verify` mean something else in a workflow run), `watchJob`/`useJob` are tied to `/jobs`, and the `Job` type has upload `meta`. They need one small generalisation, not a copy.
+- **The settings store** (`web/src/settings/store.ts`) already holds the effective overrides and the revision, and refetches on focus. Writing needs `PUT /settings/<group>` with `If-Match` and `DELETE /settings/<group>/<field>`.
+- **Tests run in plain Node** (vitest, no DOM, no new dependencies). Logic goes in pure modules that are tested; components are checked with `react-dom/server` rendering (static markup, no DOM needed) and by hand in the browser.
+
+## Decisions already made
+
+- Settings are sparse overrides merged over each client's defaults; nothing here changes that (step 3).
+- A run is a job (step 4), so the graph and live log are the Upload page's.
+- A real S3 run needs a dry run's id; the page makes that the natural flow but the API is the gate (step 4).
+- `shape.sh`, `lab-certs.sh` and `chrome-lab.sh` are guides: the page shows commands to paste and never runs them.
+- Every page works the same under the plain-Node test setup; no new runtime dependencies.
+
+## Target shape
+
+```
+web/src/forms/                     one control per field type, shared by both pages
+  fieldText.ts                       pure: value <-> the text a person types, per FieldType / ParamType (lists are one per line)
+  FieldControl.tsx                   toggle | text | url | number | select | list, with the inline error from validateField
+web/src/settings/
+  api.ts                             putGroup(group, values, ifRevision), resetField(group, field): errors keep the server's per-field messages
+  form.ts                            pure: draft from overrides, dirty, toOverrides, validate (validateGroup), conflict handling
+  SettingsPage.tsx                   a card per group; each field: control, help, "Default" or "Overridden", Reset
+web/src/workflows/
+  types.ts, api.ts                   catalog, start, runs list, a run snapshot, report.json
+  form.ts                            pure: initial values (registry defaults + the server's bucket default), toParams, validateParams, "dry run still valid for these values?"
+  useRun.ts                          follows a run over SSE (the generalised watch hook)
+  WorkflowsPage.tsx                  list of workflows, the form, the run view, run history; the guides
+  GuideCard.tsx                      the commands, each with a copy button
+web/src/upload/                      WorkflowGraph unchanged; StageDetails and the watch hook take the job kind
+web/src/routes.ts, NavBar, main.tsx  'settings' and 'workflows' pages
+```
+
+### Settings page
+
+- A card per group, fields from `GROUPS`. Each field shows its control, its help text, and whether it is **Default** or **Overridden**; an overridden field has **Reset**, which deletes the override.
+- Editing is a draft per group. **Save** sends the whole group (`PUT` replaces), with the `If-Match` revision this tab last saw. Invalid input is shown inline from `validateField` and blocks Save; the server's per-field errors are shown too.
+- A 409 (someone else changed the group) says so and offers to reload that group, never silently overwriting.
+- A signed-in non-admin sees the same page read-only, because the data is public. A signed-out visitor gets the login form (as the other pages do).
+- What a field's default *is* is only known to the client that reads it (the web app knows its `VITE_*` values, the pipeline its env). The first cut shows "Default" without the value for packaging and origin, and the web's own default as a placeholder for deliveries and player. No new endpoint.
+
+### Workflows page
+
+- Left: the runnable workflows, then **Run yourself** with the three guides. Right: the form for the selected workflow, generated from its `params`, with `validateParams` errors inline and Start disabled until valid.
+- A run's view is the Upload page's: the graph, the selected stage's summary and live log, and for a failed stage the failure code and message. Benchmark runs show the comparison table the run produced.
+- **Gated workflows** (`upload-s3`, `rebuild-s3-index`) have one button, **Dry run**. When it succeeds, its output is shown with a **Confirm upload** button that sends `confirm: <dry run id>`. Editing any field afterwards disables Confirm and says the dry run no longer matches; the 15-minute window is shown as a countdown. A 409 from the server is shown verbatim, since it already says what is wrong.
+- **History**: the last runs (workflow, who, status, duration), newest first, paged; selecting one opens its snapshot.
+- Defaults: the S3 bucket defaults to the server's `S3_BUCKET` (in `GET /workflows`), so the field is prefilled and editable.
+
+## Work, in order
+
+1. **Routes and the shared form controls.** `routes.ts` ids and tests, NavBar links, `main.tsx`; `forms/fieldText.ts` and `FieldControl.tsx`. Gate: `tsc -b`, `vitest run` (the pure parts are tested, including lists, targets, hostile input); the controls render under `react-dom/server`.
+2. **Settings page.** `settings/api.ts`, `form.ts` and `SettingsPage.tsx`; the page reuses the store so a saved change shows up in the Player after a refocus. Tests: the draft/dirty/toOverrides logic, the API client against a fetch stub (If-Match header, 409, 400 with field errors, 403), the page rendering for admin, user and unavailable.
+3. **Generalise the run viewing parts.** `StageDetails` and the watch hook take the job kind; run-specific results (a benchmark's lines, verify checks, ladder rungs) get small renderers; upload behaviour is unchanged and its tests stay green.
+4. **Workflows page, runs.** `workflows/` types, api, form, `useRun`, the page with the form, start and the live run view. Tests: `form.ts` (defaults, the bucket default, list parsing, "dry run still valid"), the API client, rendering.
+5. **Gated flow and guides.** Dry run, confirm, the countdown, copy buttons. Tests for the pure confirm-state logic (valid, edited, expired, spent) with fixed clocks.
+6. **History.** The paged list and opening an old run.
+7. **Open in Player.** The run page's action on a finished benchmark run navigates to `/?bench=<run id>`; the Player reads the query, and for an admin session fetches the run's `report.json`, validates it with the panel's `isReport` and shows it in the panel (an error in the panel's own error slot if it cannot). Tests: the query parsing and the loader against a fetch stub; the panel's existing file picker is unchanged.
+8. **Docs and the manual check.** README (the runbook shrinks to `dev.sh` plus the two pages, as step 4 left it), `docs/architecture.md`, `CONTEXT.md` if a term appears. Gate for the whole step: `tsc -b`, `vitest run`, `vite build`, `oxlint` on touched files, and the manual pass below.
+
+## Verification
+
+- `cd web && npx tsc -b && npx vitest run && npm run build && npx oxlint`, and `node --test shared/ scripts/ pipeline/ tools/` (nothing on the server side should change in this step).
+- Manual, signed in as admin, after restarting the dev server: change a delivery base on the Settings page and see the Player react after refocus; reset it; run "Probe sources" and "Package a title" and watch the graph; do an S3 dry run (the real confirm only with a bucket you mean to write to); open a guide and copy its command; sign in as a non-admin and see the Settings page read-only and the Workflows page refuse.
+
+## Risks and open questions
+
+- **No DOM tests.** Components are only checked by static rendering and by hand. The pure modules carry the logic so the part that can go wrong in a way a test would catch is tested; interaction (typing, clicking) is verified in the browser, and I will say so rather than claim more.
+- **A stale `If-Match`.** The store refetches on focus every 5 s at most, so a tab can hold an old revision; that is what the 409 is for, and the page must handle it as a normal case, not an error.
+- **The Upload page's `StageDetails` switch is keyed by stage id.** Reusing it for runs without a kind would show an upload's renderer for a workflow stage of the same name (`probe`, `package`, `verify`). Work item 3 exists to prevent that.
+- **Long output.** Stage logs keep their last 60 lines (the runner's limit); a benchmark's full output is the report file, linked from the run.
+
+## Decisions (2026-11-25)
+
+1. **Boot-time values card: later.** It needs its own admin-only `GET /environment` with an allow-list; not in this step. Step 3's "shown read-only" stays a follow-up.
+2. **Benchmark reports into the Player's panel: in this step.** A finished benchmark run gets **Open in Player**; the Player loads `/runs/<id>/files/report.json` into the panel for an admin session (see work item 7). The panel keeps its file picker, and the run page also links the report for download.
+3. **Settings page defaults and non-admins** (my recommendation, taken as the plan unless you object): no new endpoint, "Default" shown without a value for packaging and origin; a signed-in non-admin sees the Settings page read-only.
