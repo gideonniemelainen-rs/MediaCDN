@@ -164,7 +164,7 @@ export const isWorkflowId = (value: unknown): value is WorkflowId => typeof valu
 
 const TARGET_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/
 
-type Checked = { ok: true; value: ParamValue } | { ok: false; error: string }
+export type Checked = { ok: true; value: ParamValue } | { ok: false; error: string }
 
 function checkOne(type: Exclude<ParamType, { kind: 'list' }>, value: unknown): Checked {
   if (type.kind === 'target') {
@@ -176,6 +176,11 @@ function checkOne(type: Exclude<ParamType, { kind: 'list' }>, value: unknown): C
     return base.ok ? { ok: true, value: `${value.slice(0, i)}=${base.value}` } : bad
   }
   return validateField({ key: '', label: '', help: '', type }, value)
+}
+
+/** Checks one value against a parameter type (a list's items too); the stored form comes back (URLs cleaned, targets normalised). */
+export function validateParamValue(type: ParamType, value: unknown): Checked {
+  return check(type, value)
 }
 
 function check(type: ParamType, value: unknown): Checked {

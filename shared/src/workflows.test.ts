@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { WORKFLOWS, WORKFLOW_IDS, describeWorkflow, isDryRun, isWorkflowId, stagesFor, validateParams } from './workflows.ts'
+import { WORKFLOWS, WORKFLOW_IDS, validateParamValue, describeWorkflow, isDryRun, isWorkflowId, stagesFor, validateParams } from './workflows.ts'
 
 const ok = (id: Parameters<typeof validateParams>[0], input: unknown, defaults?: Parameters<typeof validateParams>[2]) => {
   const r = validateParams(id, input, defaults)
@@ -116,4 +116,11 @@ test('a workflow described for the API survives JSON, with patterns as text', ()
   assert.equal(ids.type.kind, 'list')
   assert.equal(describeWorkflow(WORKFLOWS['chrome-lab'], true).runnable, false, 'a guide is never runnable')
   assert.equal(describeWorkflow(WORKFLOWS.bench, false).runnable, false, 'nor is one the server does not implement')
+})
+
+test('one value can be checked against a parameter type on its own, as a form does while typing', () => {
+  assert.deepEqual(validateParamValue({ kind: 'int', min: 1, max: 5 }, 3), { ok: true, value: 3 })
+  assert.deepEqual(validateParamValue({ kind: 'target' }, 'a=http://x/'), { ok: true, value: 'a=http://x' })
+  assert.deepEqual(validateParamValue({ kind: 'list', item: { kind: 'target' }, min: 1, max: 2 }, ['a=http://x']), { ok: true, value: ['a=http://x'] })
+  assert.equal(validateParamValue({ kind: 'int', min: 1, max: 5 }, 9).ok, false)
 })

@@ -1,6 +1,6 @@
 # Step 5: the Settings and Workflows pages
 
-Status: planned 2026-11-25, decisions settled (listed at the end), nothing built. Fifth of six steps toward a GUI-driven tool; steps 1-4 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md` and `workflows.md` (all built). Terms are in `CONTEXT.md`. Step 6 is the stage hand-off cleanup.
+Status: planned 2026-11-25, decisions settled (listed at the end). Item 1 done 2026-11-25 (`web/src/forms/`: `fieldText.ts` turns typed text into the values the schemas check and back, blank meaning no value, with a test that every field type in `GROUPS` and `WORKFLOWS` has a control; `FieldControl.tsx` is one labelled input for every type with its help and inline error; `validateParamValue` was exported from `shared/src/workflows.ts` so a form can check one value as it is typed; 16 web tests including static-markup rendering, `tsc -b` clean, web 198 pass, shared 60 pass). The route ids and NavBar links were left out of this item and go in with the pages they point at (items 2 and 4), so no commit has a link to a page that is not there. Items 2-8 not started. Fifth of six steps toward a GUI-driven tool; steps 1-4 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md` and `workflows.md` (all built). Terms are in `CONTEXT.md`. Step 6 is the stage hand-off cleanup.
 
 ## Why
 

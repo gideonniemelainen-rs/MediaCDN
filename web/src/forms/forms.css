@@ -1,0 +1,13 @@
+/* Form controls shared by the Settings and Workflows pages. */
+.field { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid #2a2a2a; }
+.field:last-child { border-bottom: 0; }
+.field-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.field-label { font-weight: 600; }
+.field-help { color: #999; font-size: 12px; margin: 0; }
+.field-error { color: #ff7b7b; font-size: 12px; margin: 0; }
+.field input[type=text], .field input[type=number], .field select, .field textarea { font: inherit; background: #1d1d1d; color: #eee; border: 1px solid #3a3a3a; border-radius: 4px; padding: 4px 6px; max-width: 100%; box-sizing: border-box; }
+.field input[type=text], .field textarea { width: 100%; max-width: 560px; }
+.field textarea { font: 12px ui-monospace, monospace; min-height: 4.5em; resize: vertical; }
+.field [aria-invalid=true] { border-color: #ff7b7b; }
+.field input:disabled, .field select:disabled, .field textarea:disabled { opacity: .6; cursor: not-allowed; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 2px solid #4ea1ff; outline-offset: 1px; }
