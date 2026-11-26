@@ -29,7 +29,11 @@ bash tools/chrome-lab.sh                                      # Chrome with h3 f
 
 `chrome-lab.sh` uses a fresh profile every run, so Chrome's remembered `Alt-Svc` and QUIC state cannot carry over. Without `--origin-to-force-quic-on`, the first request to :8443 would go over h2.
 
-## Shaping (optional, needs sudo)
+## Shaping with the helper (optional, needs sudo once)
+
+`sudo node tools/shaperd.mjs` starts a helper that the app can drive: it applies a profile (`3g`, `4g`, `lossy-wifi`, `broadband`) or explicit conditions to these three ports, changes them while a run is going, runs schedules, and turns shaping off by itself if nothing calls it for 15 minutes or when it exits. See `docs/plans/network-throttling-and-bench.md`; the app side comes in the next milestone. The manual script below still works and does not need the helper.
+
+## Shaping by hand (optional, needs sudo)
 
 Loopback has no RTT or loss, so h3 usually does not beat h2 without shaping.
 

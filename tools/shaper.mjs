@@ -191,6 +191,8 @@ export function createShaper({ run, clock = REAL_CLOCK, deadManMs = DEAD_MAN_MS,
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
+    /** What a process that is exiting must still run, synchronously, if shaping is on: the off steps with what is known. */
+    exitSteps: () => (state.active ? offSteps({ token: state.token, originalMtu: state.originalMtu }) : []),
     /** Turns shaping off and stops the timers. */
     close: async () => {
       cancelSchedule()
