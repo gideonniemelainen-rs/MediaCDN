@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth, signIn } from '../auth/store'
 import { initialText } from './form'
-import WorkflowsPage, { GuideView, WorkflowForm } from './WorkflowsPage'
+import type { ConfirmState } from './confirm'
+import WorkflowsPage, { ConfirmPanel, CopyButton, GuideView, WorkflowForm } from './WorkflowsPage'
 
 afterEach(() => {
   resetAuth()
@@ -61,6 +62,50 @@ describe('GuideView', () => {
     const html = renderToStaticMarkup(<GuideView wf={WORKFLOWS['shape-network']} />)
     expect(html).toContain('not run from here')
     for (const s of WORKFLOWS['shape-network'].guide ?? []) expect(html).toContain(s.command)
+  })
+})
+
+describe('GuideView copy buttons', () => {
+  it('gives every command a Copy button', () => {
+    const html = renderToStaticMarkup(<GuideView wf={WORKFLOWS['shape-network']} />)
+    expect(html.match(/>Copy<\/button>/g)).toHaveLength((WORKFLOWS['shape-network'].guide ?? []).length)
+  })
+
+  it('draws a Copy button that starts idle', () => {
+    expect(renderToStaticMarkup(<CopyButton text="x" />)).toBe('<button type="button">Copy</button>')
+  })
+})
+
+describe('ConfirmPanel', () => {
+  const panel = (state: ConfirmState, over: { busy?: boolean; summary?: string | null } = {}) =>
+    renderToStaticMarkup(<ConfirmPanel state={state} summary={over.summary === undefined ? 'would upload 5 files (12M) to s3://b/media/bbb/' : over.summary} busy={over.busy ?? false} onConfirm={noop} label="Confirm: upload a title to s3" />)
+
+  it('offers the button only when the dry run can be confirmed, with the countdown and what it found', () => {
+    const html = panel({ kind: 'ready', msLeft: 125_000 })
+    expect(html).toContain('would upload 5 files (12M) to s3://b/media/bbb/')
+    expect(html).toContain('2:05')
+    expect(html).not.toMatch(/<button[^>]*disabled/)
+    expect(html).toContain('Confirm: upload a title to s3')
+  })
+
+  it('turns the button off, with the reason, in every other state', () => {
+    for (const kind of ['running', 'failed', 'edited', 'expired', 'spent'] as const) {
+      const html = panel({ kind })
+      expect(html, kind).toMatch(/<button[^>]*disabled/)
+      expect(html, kind).toContain('class="notice"')
+    }
+    expect(panel({ kind: 'edited' })).toContain('no longer matches')
+    expect(panel({ kind: 'expired' })).toContain('15 minutes')
+  })
+
+  it('is off while the confirmed run is starting, and shows no summary line when the dry run had none', () => {
+    expect(panel({ kind: 'ready', msLeft: 1000 }, { busy: true })).toMatch(/<button[^>]*disabled/)
+    expect(panel({ kind: 'ready', msLeft: 1000 }, { summary: null })).not.toContain('Dry run:')
+  })
+
+  it('does not let a dry run\'s summary become markup', () => {
+    const html = panel({ kind: 'ready', msLeft: 1000 }, { summary: '<img src=x onerror=1>' })
+    expect(html).not.toContain('<img')
   })
 })
 

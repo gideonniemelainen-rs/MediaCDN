@@ -1,14 +1,16 @@
 import { WORKFLOWS, WORKFLOW_IDS, type Workflow, type WorkflowId } from '@shared/workflows.ts'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/useAuth'
 import { FieldControl } from '../forms/FieldControl'
 import NavBar from '../NavBar'
 import { activeStageId } from '../upload/format'
 import { useNow } from '../upload/hooks'
 import { StageDetails } from '../upload/StageDetails'
+import type { Run } from '../upload/types'
 import { WorkflowGraph } from '../upload/WorkflowGraph'
 import '../upload/upload.css'
 import { fetchCatalog, startRun, WorkflowError, type Catalog } from './api'
+import { confirmMessage, confirmState, copyText, type ConfirmState } from './confirm'
 import { fieldErrors, formParams, initialText, serverDefaults, validateForm, type FormText } from './form'
 import { RunResult } from './RunResult'
 import { useRun } from './useRun'
@@ -60,6 +62,23 @@ export function WorkflowForm({ wf, text, errors, onChange, onSubmit, busy, avail
   )
 }
 
+/** Copies a command; says so, and says when the browser would not let it. */
+export function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  async function copy() {
+    setState((await copyText(text)) ? 'copied' : 'failed')
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setState('idle'), 2000)
+  }
+  return (
+    <button type="button" onClick={() => void copy()}>
+      {state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy: select the command' : 'Copy'}
+    </button>
+  )
+}
+
 /** What to run yourself: the commands, in order. The API never runs these. */
 export function GuideView({ wf }: { wf: Workflow }) {
   return (
@@ -71,19 +90,30 @@ export function GuideView({ wf }: { wf: Workflow }) {
         <div className="guide-step" key={s.title}>
           <strong>{s.title}</strong>
           <pre><code>{s.command}</code></pre>
-          <span className="muted">{s.note}</span>
+          <CopyButton text={s.command} /> <span className="muted">{s.note}</span>
         </div>
       ))}
     </section>
   )
 }
 
-function RunView({ runId }: { runId: string }) {
-  const { run, live } = useRun(runId)
+/** After a dry run: what it found, whether it can be confirmed, and the button that does it for real. */
+export function ConfirmPanel({ state, summary, busy, onConfirm, label }: { state: ConfirmState; summary: string | null; busy: boolean; onConfirm: () => void; label: string }) {
+  return (
+    <section className="card" aria-label="Confirm">
+      {summary && <p><strong>Dry run:</strong> {summary}</p>}
+      <p className={state.kind === 'ready' ? 'muted' : 'notice'} role="status">{confirmMessage(state)}</p>
+      <div className="form-actions">
+        <button type="button" disabled={busy || state.kind !== 'ready'} onClick={onConfirm}>{label}</button>
+      </div>
+    </section>
+  )
+}
+
+function RunView({ run, live }: { run: Run; live: boolean }) {
   const [selected, setSelected] = useState<string | null>(null)
-  const working = run?.status === 'running' || run?.status === 'queued'
+  const working = run.status === 'running' || run.status === 'queued'
   const now = useNow(working)
-  if (!run) return <p className="muted">Waiting for the run…</p>
   const shown = selected ?? activeStageId(run.stages)
   const stage = run.stages.find((s) => s.id === shown)
   return (
@@ -113,6 +143,7 @@ export default function WorkflowsPage() {
   const [selected, setSelected] = useState<WorkflowId>(RUNNABLE[0])
   const [texts, setTexts] = useState<Partial<Record<WorkflowId, FormText>>>({})
   const [runs, setRuns] = useState<Partial<Record<WorkflowId, string>>>({})
+  const [spent, setSpent] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
@@ -131,6 +162,11 @@ export default function WorkflowsPage() {
   const errors = { ...fieldErrors(selected, text, defaults), ...serverErrors }
   const available = catalog.status === 'ready' && catalog.catalog.runnable[selected] === true
   const gated = wf.safety === 'dry-run-then-confirm'
+  const { run, live } = useRun(runs[selected] ?? null)
+  const dry = gated && run?.meta.dryRun ? run : null
+  const now = useNow(dry?.status === 'success', 1000)
+  const checked = validateForm(selected, text, defaults)
+  const confirm = dry ? confirmState(dry, checked.ok ? checked.params : null, now, spent.has(dry.id)) : null
 
   function select(id: WorkflowId) {
     setSelected(id)
@@ -138,8 +174,7 @@ export default function WorkflowsPage() {
     setMessage(null)
   }
 
-  async function start() {
-    const checked = validateForm(selected, text, defaults)
+  async function start(confirmId?: string) {
     if (!checked.ok) {
       setServerErrors(checked.errors)
       return
@@ -148,11 +183,13 @@ export default function WorkflowsPage() {
     setMessage(null)
     setServerErrors({})
     try {
-      const run = await startRun(selected, checked.params)
-      setRuns((r) => ({ ...r, [selected]: run.id }))
+      const started = await startRun(selected, confirmId ? { ...checked.params, confirm: confirmId } : checked.params)
+      setRuns((r) => ({ ...r, [selected]: started.id }))
+      if (confirmId) setSpent((x) => new Set(x).add(confirmId))
     } catch (e) {
       if (!(e instanceof WorkflowError)) throw e
       if (e.kind === 'invalid' && e.errors) setServerErrors(e.errors)
+      if (confirmId && e.kind === 'refused' && /already used/.test(e.message)) setSpent((x) => new Set(x).add(confirmId))
       setMessage({ tone: 'bad', text: e.message })
     } finally {
       setBusy(false)
@@ -200,7 +237,16 @@ export default function WorkflowsPage() {
                   startLabel={gated ? 'Dry run' : 'Run'}
                   message={message}
                 />
-                {runs[selected] && <RunView key={runs[selected]} runId={runs[selected]} />}
+                {run && <RunView key={run.id} run={run} live={live} />}
+                {dry && confirm && (
+                  <ConfirmPanel
+                    state={confirm}
+                    summary={dry.stages.find((st) => st.status === 'success')?.summary ?? null}
+                    busy={busy}
+                    onConfirm={() => void start(dry.id)}
+                    label={`Confirm: ${wf.label.toLowerCase()}`}
+                  />
+                )}
               </>
             )}
           </div>
