@@ -1,0 +1,527 @@
+{
+  "clean.mp4": {
+    "upload": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "mbPerSecond": "number",
+        "name": "string",
+        "sha256": "string"
+      }
+    },
+    "probe": {
+      "status": "success",
+      "result": {
+        "info": {
+          "attachedPics": "number",
+          "audio": [
+            {
+              "channels": "number",
+              "codec": "string",
+              "default": "boolean",
+              "layout": "string",
+              "ordinal": "number",
+              "sampleRate": "number"
+            }
+          ],
+          "bitRate": "number",
+          "bytes": "number",
+          "container": "string",
+          "duration": "number",
+          "subtitles": "number",
+          "video": {
+            "avgFps": "number",
+            "bitDepth": "number",
+            "codec": "string",
+            "displayHeight": "number",
+            "displayWidth": "number",
+            "hdr": "boolean",
+            "height": "number",
+            "interlaced": "boolean",
+            "ordinal": "number",
+            "pixFmt": "string",
+            "rFps": "number",
+            "rotation": "number",
+            "sar": "number",
+            "vfr": "boolean",
+            "width": "number"
+          }
+        }
+      }
+    },
+    "validate": {
+      "status": "success",
+      "result": {
+        "errors": [],
+        "facts": {
+          "duration": "number",
+          "fps": "number",
+          "hasAudio": "boolean",
+          "height": "number",
+          "width": "number"
+        },
+        "warnings": []
+      }
+    },
+    "normalise": {
+      "status": "success",
+      "result": {
+        "decisions": {
+          "audio": {
+            "track": "number",
+            "tracks": "number"
+          },
+          "deinterlaced": "boolean",
+          "fps": "number",
+          "loudnorm": "string",
+          "rotated": "number",
+          "sourceFps": "number",
+          "squarePixels": "boolean",
+          "tonemapped": "boolean"
+        },
+        "key": "string",
+        "mezzanineBytes": "number"
+      }
+    },
+    "ladder": {
+      "status": "success",
+      "result": {
+        "fixed": "boolean",
+        "reason": "string",
+        "rungs": [
+          {
+            "height": "number",
+            "kbps": "number"
+          }
+        ]
+      }
+    },
+    "package": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "packager": "string",
+        "rungs": [
+          {
+            "height": "number",
+            "kbps": "number"
+          }
+        ]
+      }
+    },
+    "verify": {
+      "status": "success",
+      "result": {
+        "checks": [
+          {
+            "name": "string",
+            "ok": "boolean"
+          }
+        ],
+        "ok": "boolean",
+        "renditions": [
+          {
+            "bandwidth": "number",
+            "resolution": "string"
+          }
+        ]
+      }
+    },
+    "publish": {
+      "status": "success",
+      "result": {
+        "id": "string",
+        "path": "string",
+        "urls": {
+          "dash": "string",
+          "hls": "string"
+        }
+      }
+    }
+  },
+  "screen-silent.mp4": {
+    "upload": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "mbPerSecond": "number",
+        "name": "string",
+        "sha256": "string"
+      }
+    },
+    "probe": {
+      "status": "success",
+      "result": {
+        "info": {
+          "attachedPics": "number",
+          "audio": [],
+          "bitRate": "number",
+          "bytes": "number",
+          "container": "string",
+          "duration": "number",
+          "subtitles": "number",
+          "video": {
+            "avgFps": "number",
+            "bitDepth": "number",
+            "codec": "string",
+            "displayHeight": "number",
+            "displayWidth": "number",
+            "hdr": "boolean",
+            "height": "number",
+            "interlaced": "boolean",
+            "ordinal": "number",
+            "pixFmt": "string",
+            "rFps": "number",
+            "rotation": "number",
+            "sar": "number",
+            "vfr": "boolean",
+            "width": "number"
+          }
+        }
+      }
+    },
+    "validate": {
+      "status": "success",
+      "result": {
+        "errors": [],
+        "facts": {
+          "duration": "number",
+          "fps": "number",
+          "hasAudio": "boolean",
+          "height": "number",
+          "width": "number"
+        },
+        "warnings": [
+          {
+            "code": "string",
+            "detail": "string"
+          }
+        ]
+      }
+    },
+    "normalise": {
+      "status": "success",
+      "result": {
+        "decisions": {
+          "audio": {
+            "synthesised": "boolean"
+          },
+          "deinterlaced": "boolean",
+          "fps": "number",
+          "loudnorm": "string",
+          "rotated": "number",
+          "sourceFps": "number",
+          "squarePixels": "boolean",
+          "tonemapped": "boolean"
+        },
+        "key": "string",
+        "mezzanineBytes": "number"
+      }
+    },
+    "ladder": {
+      "status": "success",
+      "result": {
+        "fixed": "boolean",
+        "reason": "string",
+        "rungs": [
+          {
+            "height": "number",
+            "kbps": "number"
+          }
+        ]
+      }
+    },
+    "package": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "packager": "string",
+        "rungs": [
+          {
+            "height": "number",
+            "kbps": "number"
+          }
+        ]
+      }
+    },
+    "verify": {
+      "status": "success",
+      "result": {
+        "checks": [
+          {
+            "name": "string",
+            "ok": "boolean"
+          }
+        ],
+        "ok": "boolean",
+        "renditions": [
+          {
+            "bandwidth": "number",
+            "resolution": "string"
+          }
+        ]
+      }
+    },
+    "publish": {
+      "status": "success",
+      "result": {
+        "id": "string",
+        "path": "string",
+        "urls": {
+          "dash": "string",
+          "hls": "string"
+        }
+      }
+    }
+  },
+  "clean.mp4 again": {
+    "upload": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "mbPerSecond": "number",
+        "name": "string",
+        "sha256": "string"
+      }
+    },
+    "probe": {
+      "status": "success",
+      "result": {
+        "info": {
+          "attachedPics": "number",
+          "audio": [
+            {
+              "channels": "number",
+              "codec": "string",
+              "default": "boolean",
+              "layout": "string",
+              "ordinal": "number",
+              "sampleRate": "number"
+            }
+          ],
+          "bitRate": "number",
+          "bytes": "number",
+          "container": "string",
+          "duration": "number",
+          "subtitles": "number",
+          "video": {
+            "avgFps": "number",
+            "bitDepth": "number",
+            "codec": "string",
+            "displayHeight": "number",
+            "displayWidth": "number",
+            "hdr": "boolean",
+            "height": "number",
+            "interlaced": "boolean",
+            "ordinal": "number",
+            "pixFmt": "string",
+            "rFps": "number",
+            "rotation": "number",
+            "sar": "number",
+            "vfr": "boolean",
+            "width": "number"
+          }
+        }
+      }
+    },
+    "validate": {
+      "status": "success",
+      "result": {
+        "errors": [],
+        "facts": {
+          "duration": "number",
+          "fps": "number",
+          "hasAudio": "boolean",
+          "height": "number",
+          "width": "number"
+        },
+        "warnings": []
+      }
+    },
+    "normalise": {
+      "status": "cached",
+      "result": {
+        "decisions": {
+          "audio": {
+            "track": "number",
+            "tracks": "number"
+          },
+          "deinterlaced": "boolean",
+          "fps": "number",
+          "loudnorm": "string",
+          "rotated": "number",
+          "sourceFps": "number",
+          "squarePixels": "boolean",
+          "tonemapped": "boolean"
+        },
+        "key": "string",
+        "mezzanineBytes": "number"
+      }
+    },
+    "ladder": {
+      "status": "success",
+      "result": {
+        "fixed": "boolean",
+        "reason": "string",
+        "rungs": [
+          {
+            "height": "number",
+            "kbps": "number"
+          }
+        ]
+      }
+    },
+    "package": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "packager": "string",
+        "rungs": [
+          {
+            "height": "number",
+            "kbps": "number"
+          }
+        ]
+      }
+    },
+    "verify": {
+      "status": "success",
+      "result": {
+        "checks": [
+          {
+            "name": "string",
+            "ok": "boolean"
+          }
+        ],
+        "ok": "boolean",
+        "renditions": [
+          {
+            "bandwidth": "number",
+            "resolution": "string"
+          }
+        ]
+      }
+    },
+    "publish": {
+      "status": "success",
+      "result": {
+        "id": "string",
+        "path": "string",
+        "urls": {
+          "dash": "string",
+          "hls": "string"
+        }
+      }
+    }
+  },
+  "audio-only.m4a": {
+    "upload": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "mbPerSecond": "number",
+        "name": "string",
+        "sha256": "string"
+      }
+    },
+    "probe": {
+      "status": "success",
+      "result": {
+        "info": {
+          "attachedPics": "number",
+          "audio": [
+            {
+              "channels": "number",
+              "codec": "string",
+              "default": "boolean",
+              "layout": "string",
+              "ordinal": "number",
+              "sampleRate": "number"
+            }
+          ],
+          "bitRate": "number",
+          "bytes": "number",
+          "container": "string",
+          "duration": "number",
+          "subtitles": "number",
+          "video": "null"
+        }
+      }
+    },
+    "validate": {
+      "status": "failed",
+      "result": {
+        "code": "string",
+        "errors": [
+          {
+            "code": "string",
+            "message": "string"
+          }
+        ],
+        "facts": {},
+        "warnings": []
+      }
+    },
+    "normalise": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "ladder": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "package": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "verify": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "publish": {
+      "status": "skipped",
+      "result": "null"
+    }
+  },
+  "truncated.mp4": {
+    "upload": {
+      "status": "success",
+      "result": {
+        "bytes": "number",
+        "mbPerSecond": "number",
+        "name": "string",
+        "sha256": "string"
+      }
+    },
+    "probe": {
+      "status": "failed",
+      "result": {
+        "code": "string"
+      }
+    },
+    "validate": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "normalise": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "ladder": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "package": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "verify": {
+      "status": "skipped",
+      "result": "null"
+    },
+    "publish": {
+      "status": "skipped",
+      "result": "null"
+    }
+  }
+}

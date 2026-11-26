@@ -100,11 +100,11 @@ export function ifMatchRevision(header) {
  * `history` is `{ uploads, benchmarks }` (the repos from src/db). With it, every job state change is
  * recorded, and jobs already on disk are recorded once at startup.
  */
-export async function createPipelineServer({ work, origin, profile, steps, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
+export async function createPipelineServer({ work, origin, profile, steps, handoff, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
   // One queue for uploads and workflow runs: ffmpeg is heavy and a benchmark measures the network, so they take turns.
   const queue = createQueue()
-  const manager = await createJobManager({ work, steps, now, queue, onChange: history && ((job) => history.uploads.upsert(job)) })
+  const manager = await createJobManager({ work, steps, handoff, now, queue, onChange: history && ((job) => history.uploads.upsert(job)) })
   const runs = workflows && (await createRunManager({ work, workflows, queue, now, onChange: history?.runs && ((job) => history.runs.upsert(job)) }))
   if (history) {
     for (const job of manager.all()) {
