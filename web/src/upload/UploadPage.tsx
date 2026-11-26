@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchHealth, fetchJobs, fetchStages, uploadFile } from './api'
+import { DEFAULT_UPLOAD_OPTIONS, type UploadOptions } from '@shared/upload-options.ts'
+import { fetchCapabilities, fetchHealth, fetchJobs, uploadFile } from './api'
 import { draftStages } from './draft'
 import { activeStageId, formatBytes } from './format'
 import { useJob, useNow } from './hooks'
+import { OptionsPanel } from './OptionsPanel'
+import { draftGraph, repair, type Capabilities } from './options'
 import { ResultPlayer } from './ResultPlayer'
 import { StageDetails } from './StageDetails'
-import type { JobSummary, PublishResult, Stage, StageDef } from './types'
+import type { JobSummary, PublishResult, Stage } from './types'
 import { WorkflowGraph } from './WorkflowGraph'
 import NavBar from '../NavBar'
 import './upload.css'
 
-interface Uploading { name: string; startedAt: number; loaded: number; total: number }
+interface Uploading { name: string; startedAt: number; loaded: number; total: number; options: UploadOptions }
 
 const ACCEPT = 'video/*,.mov,.mp4,.m4v,.mkv,.webm,.avi'
 
 export default function UploadPage() {
   const [health, setHealth] = useState<'checking' | 'up' | 'down'>('checking')
-  const [defs, setDefs] = useState<StageDef[]>([])
+  const [caps, setCaps] = useState<Capabilities | null>(null)
+  const [pending, setPending] = useState<File | null>(null)
+  const [options, setOptions] = useState<UploadOptions>(DEFAULT_UPLOAD_OPTIONS)
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [jobId, setJobId] = useState<string | null>(null)
   const [uploading, setUploading] = useState<Uploading | null>(null)
@@ -33,7 +38,11 @@ export default function UploadPage() {
     const up = await fetchHealth()
     setHealth(up ? 'up' : 'down')
     if (!up) return
-    fetchStages().then(setDefs, () => setHealth('down'))
+    // An older server cannot say what it can do: the options are then all offered and the server has the last word.
+    fetchCapabilities().then(
+      (c) => { setCaps(c); setOptions((o) => repair(o, c)) },
+      () => setCaps(null),
+    )
     refreshJobs()
   }, [refreshJobs])
 
@@ -56,8 +65,8 @@ export default function UploadPage() {
 
   const stages: Stage[] = useMemo(() => {
     if (job) return job.stages
-    return uploading ? draftStages(defs, uploading) : []
-  }, [job, uploading, defs])
+    return uploading ? draftStages(draftGraph(uploading.options), uploading) : []
+  }, [job, uploading])
 
   const working = !!uploading || job?.status === 'running' || job?.status === 'queued'
   const now = useNow(working)
@@ -65,14 +74,22 @@ export default function UploadPage() {
   const stage = stages.find((s) => s.id === shown)
   const published = job?.stages.find((s) => s.id === 'publish' && s.status === 'success')?.result as PublishResult | null | undefined
 
-  async function start(file: File | undefined) {
+  // Choosing a file only picks it; nothing is sent until Start, so the options can be read first.
+  function choose(file: File | undefined) {
     if (!file || uploading) return
+    setError(null)
+    setPending(file)
+  }
+
+  async function start(file: File, chosen: UploadOptions) {
+    if (uploading) return
+    setPending(null)
     setError(null)
     setSelected(null)
     setJobId(null)
     const startedAt = Date.now()
-    setUploading({ name: file.name, startedAt, loaded: 0, total: file.size })
-    const up = uploadFile(file, (loaded, total) => setUploading({ name: file.name, startedAt, loaded, total }))
+    setUploading({ name: file.name, startedAt, loaded: 0, total: file.size, options: chosen })
+    const up = uploadFile(file, (loaded, total) => setUploading({ name: file.name, startedAt, loaded, total, options: chosen }), chosen)
     abort.current = up.abort
     try {
       const { id } = await up.promise
@@ -129,7 +146,7 @@ export default function UploadPage() {
           onDrop={(e) => {
             e.preventDefault()
             setDragging(false)
-            void start(e.dataTransfer.files[0])
+            choose(e.dataTransfer.files[0])
           }}
         >
           <input
@@ -137,7 +154,7 @@ export default function UploadPage() {
             accept={ACCEPT}
             disabled={health !== 'up' || !!uploading}
             onChange={(e) => {
-              void start(e.target.files?.[0])
+              choose(e.target.files?.[0])
               e.target.value = ''
             }}
           />
@@ -146,6 +163,9 @@ export default function UploadPage() {
             {uploading ? `${formatBytes(uploading.loaded)} of ${formatBytes(uploading.total)}` : 'QuickTime .mov, MP4, MKV or WebM. Screen recordings work well.'}
           </span>
         </label>
+        {pending && !uploading && (
+          <OptionsPanel file={pending} options={options} onChange={setOptions} caps={caps} onStart={() => void start(pending, options)} onCancel={() => setPending(null)} />
+        )}
         {uploading && <button type="button" onClick={() => abort.current?.()}>Cancel upload</button>}
         {error && <p className="note bad" role="alert">{error}</p>}
 

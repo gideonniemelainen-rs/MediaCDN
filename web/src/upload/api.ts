@@ -1,5 +1,7 @@
 // Client for the pipeline server (pipeline/bin/serve.mjs), reached through the Vite proxy.
 import { sessionEnded } from '../auth/store'
+import { encodeUploadOptions, type UploadOptions } from '@shared/upload-options.ts'
+import type { Capabilities } from './options'
 import type { Job, JobSummary, StageDef } from './types'
 
 const BASE = '/api/pipeline'
@@ -16,6 +18,8 @@ export const fetchHealth = () =>
     (r) => r.ok,
     () => false,
   )
+/** What this machine can do for an upload (which packagers run, whether S3 is set up), with the reason when something is off. */
+export const fetchCapabilities = () => getJson<Capabilities>('/capabilities')
 export const fetchStages = () => getJson<{ stages: StageDef[] }>('/stages').then((r) => r.stages)
 export const fetchJobs = () => getJson<{ jobs: JobSummary[] }>('/jobs').then((r) => r.jobs)
 
@@ -23,14 +27,15 @@ export const fetchJobs = () => getJson<{ jobs: JobSummary[] }>('/jobs').then((r)
  * Uploads the file as a raw body (not multipart, so the server can stream it to disk). XHR rather
  * than fetch because fetch has no upload progress.
  */
-export function uploadFile(file: File, onProgress: (loaded: number, total: number) => void) {
+export function uploadFile(file: File, onProgress: (loaded: number, total: number) => void, options?: UploadOptions) {
   const xhr = new XMLHttpRequest()
   const promise = new Promise<{ id: string }>((resolve, reject) => {
     xhr.open('POST', `${BASE}/uploads`)
     xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name))
+    if (options) xhr.setRequestHeader('X-Upload-Options', encodeUploadOptions(options))
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded, e.total)
     xhr.onload = () => {
-      let body: { id?: string; error?: string } = {}
+      let body: { id?: string; error?: string; errors?: Record<string, string> } = {}
       try {
         body = JSON.parse(xhr.responseText)
       } catch {}

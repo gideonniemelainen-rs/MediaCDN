@@ -102,3 +102,11 @@
 .upload-page .dot.success { background: var(--ok); }
 .upload-page .dot.running { background: var(--run); }
 .upload-page .dot.failed { background: var(--bad); }
+
+/* Options shown before an upload starts */
+.upload-page .options .opt-group { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 6px 10px; }
+.upload-page .options legend { color: #999; font-size: 12px; padding: 0 4px; }
+.upload-page .opt { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+.upload-page .opt.off { cursor: not-allowed; opacity: .65; }
+.upload-page .opt input { margin-top: 3px; }
+.upload-page .opt-actions { display: flex; gap: 8px; padding-top: 6px; }
