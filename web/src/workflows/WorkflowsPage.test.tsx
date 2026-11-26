@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth, signIn } from '../auth/store'
 import { initialText } from './form'
 import type { ConfirmState } from './confirm'
-import WorkflowsPage, { ConfirmPanel, CopyButton, GuideView, WorkflowForm } from './WorkflowsPage'
+import type { RunRow } from './api'
+import WorkflowsPage, { ConfirmPanel, CopyButton, GuideView, RunHistory, WorkflowForm } from './WorkflowsPage'
 
 afterEach(() => {
   resetAuth()
@@ -106,6 +107,55 @@ describe('ConfirmPanel', () => {
   it('does not let a dry run\'s summary become markup', () => {
     const html = panel({ kind: 'ready', msLeft: 1000 }, { summary: '<img src=x onerror=1>' })
     expect(html).not.toContain('<img')
+  })
+})
+
+describe('RunHistory', () => {
+  const NOW = Date.parse('2026-11-26T12:00:00Z')
+  const row = (id: string, over: Partial<RunRow> = {}): RunRow => ({
+    id, workflow: 'upload-s3', params: { slug: 'bbb', bucket: 'my-bucket' }, dryRun: true, status: 'success', createdAt: NOW - 5 * 60_000, endedAt: NOW, durationMs: 1500, errorCode: null, owner: 'admin', ...over,
+  })
+  const render = (over: Partial<Parameters<typeof RunHistory>[0]> = {}) =>
+    renderToStaticMarkup(<RunHistory rows={[row('1a2b3c4d')]} status="ready" now={NOW} filter="" onFilter={noop} onOpen={noop} activeId={null} hasMore={false} onMore={noop} loadingMore={false} {...over} />)
+
+  it('shows what ran, with what, by whom, how it went and how long ago', () => {
+    const html = render()
+    expect(html).toContain('Upload a title to S3')
+    expect(html).toContain('dry run')
+    expect(html).toContain('slug=bbb bucket=my-bucket')
+    expect(html).toContain('admin')
+    expect(html).toContain('5 min ago')
+    expect(html).toContain('1.5 s')
+    expect(html).toContain('class="chip success"')
+  })
+
+  it('shows a failed run\'s code, and marks the run on screen', () => {
+    const html = render({ rows: [row('1a2b3c4d', { status: 'failed', errorCode: 'E_NO_SOURCE', dryRun: false })], activeId: '1a2b3c4d' })
+    expect(html).toContain('E_NO_SOURCE')
+    expect(html).toContain('aria-current="true"')
+    expect(html).not.toContain('dry run')
+  })
+
+  it('says when there is nothing, is loading, or failed, and offers older runs only when there are some', () => {
+    expect(render({ rows: [] })).toContain('Nothing has run yet')
+    expect(render({ rows: [], status: 'loading' })).toContain('Loading…')
+    expect(render({ status: 'error', error: 'HTTP 500' })).toContain('Could not load the history: HTTP 500')
+    expect(render()).not.toContain('Older runs')
+    expect(render({ hasMore: true })).toContain('Older runs')
+    expect(render({ hasMore: true, loadingMore: true })).toMatch(/<button[^>]*disabled[^>]*>Loading…/)
+  })
+
+  it('cannot open a run of a workflow that no longer exists, and does not trust its fields as markup', () => {
+    const html = render({ rows: [row('1a2b3c4d', { workflow: 'retired-<b>', params: { a: '<script>alert(1)</script>' } })] })
+    expect(html).toMatch(/<button[^>]*disabled/)
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('<b>')
+  })
+
+  it('lets the list be narrowed to one workflow', () => {
+    const html = render({ filter: 'bench' })
+    expect(html).toContain('all workflows')
+    expect(html).toMatch(/<option value="bench" selected="">/)
   })
 })
 

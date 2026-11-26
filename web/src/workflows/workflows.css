@@ -20,3 +20,11 @@
 .workflows-page .guide-step:last-child { border-bottom: 0; }
 .workflows-page .guide-step pre { margin: 4px 0; padding: 6px 8px; background: #111; border-radius: 4px; overflow-x: auto; font: 12px ui-monospace, monospace; }
 .workflows-page .run-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.workflows-page .history { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.workflows-page .history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto auto; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; color: #ddd; font: inherit; padding: 5px 8px; cursor: pointer; }
+.workflows-page .history-row:hover:not(:disabled) { background: #222; }
+.workflows-page .history-row[aria-current=true] { background: #12202f; border-color: #25405c; }
+.workflows-page .history-row:disabled { cursor: default; opacity: .6; }
+.workflows-page .history-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workflows-page .history-what small { color: #f5a623; }
+@media (max-width: 800px) { .workflows-page .history-row { grid-template-columns: 1fr auto; } }

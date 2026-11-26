@@ -9,9 +9,10 @@ import { StageDetails } from '../upload/StageDetails'
 import type { Run } from '../upload/types'
 import { WorkflowGraph } from '../upload/WorkflowGraph'
 import '../upload/upload.css'
-import { fetchCatalog, startRun, WorkflowError, type Catalog } from './api'
+import { fetchCatalog, fetchRuns, startRun, WorkflowError, type Catalog, type RunRow } from './api'
 import { confirmMessage, confirmState, copyText, type ConfirmState } from './confirm'
-import { fieldErrors, formParams, initialText, serverDefaults, validateForm, type FormText } from './form'
+import { fieldErrors, formParams, initialText, serverDefaults, textFromParams, validateForm, type FormText } from './form'
+import { appendPage, applyNewest, durationLabel, formatWhen, openableWorkflow, paramsSummary, workflowLabel, type HistoryState } from './history'
 import { RunResult } from './RunResult'
 import { useRun } from './useRun'
 import './workflows.css'
@@ -133,6 +134,57 @@ function RunView({ run, live }: { run: Run; live: boolean }) {
   )
 }
 
+/** The recent runs, newest first: what ran, with what, by whom, how it went. Opening one shows it. */
+export function RunHistory({ rows, status, error, now, filter, onFilter, onOpen, activeId, hasMore, onMore, loadingMore }: {
+  rows: readonly RunRow[]
+  status: 'loading' | 'ready' | 'error'
+  error?: string
+  now: number
+  filter: WorkflowId | ''
+  onFilter: (id: WorkflowId | '') => void
+  onOpen: (row: RunRow) => void
+  activeId: string | null
+  hasMore: boolean
+  onMore: () => void
+  loadingMore: boolean
+}) {
+  return (
+    <section className="card" aria-labelledby="history-title">
+      <div className="run-head">
+        <h1 id="history-title">Recent runs</h1>
+        <label className="muted">
+          Show{' '}
+          <select value={filter} onChange={(e) => onFilter(e.target.value as WorkflowId | '')}>
+            <option value="">all workflows</option>
+            {RUNNABLE.map((id) => <option key={id} value={id}>{WORKFLOWS[id].label}</option>)}
+          </select>
+        </label>
+      </div>
+      {status === 'error' && <p className="notice bad">Could not load the history: {error}</p>}
+      {status === 'loading' && !rows.length && <p className="muted">Loading…</p>}
+      {status === 'ready' && !rows.length && <p className="muted">Nothing has run yet.</p>}
+      <ul className="history">
+        {rows.map((r) => {
+          const openable = openableWorkflow(r.workflow) !== null
+          return (
+            <li key={r.id}>
+              <button type="button" className="history-row" aria-current={activeId === r.id} disabled={!openable} onClick={() => onOpen(r)}>
+                <span className="history-what"><strong>{workflowLabel(r.workflow)}</strong>{r.dryRun && <small> dry run</small>} <span className="muted">{paramsSummary(r)}</span></span>
+                <span className={`chip ${r.status}`}>{r.status}</span>
+                <span className="muted">{r.owner}</span>
+                <span className="muted">{formatWhen(r.createdAt, now)}</span>
+                <span className="muted">{durationLabel(r)}</span>
+                {r.errorCode && <code>{r.errorCode}</code>}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {hasMore && <div className="form-actions"><button type="button" disabled={loadingMore} onClick={onMore}>{loadingMore ? 'Loading…' : 'Older runs'}</button></div>}
+    </section>
+  )
+}
+
 type CatalogState = { status: 'loading' } | { status: 'ready'; catalog: Catalog } | { status: 'error'; message: string }
 
 /** Starts the standalone tasks and shows how they went, instead of a list of commands to remember. */
@@ -143,6 +195,9 @@ export default function WorkflowsPage() {
   const [selected, setSelected] = useState<WorkflowId>(RUNNABLE[0])
   const [texts, setTexts] = useState<Partial<Record<WorkflowId, FormText>>>({})
   const [runs, setRuns] = useState<Partial<Record<WorkflowId, string>>>({})
+  const [filter, setFilter] = useState<WorkflowId | ''>('')
+  const [history, setHistory] = useState<HistoryState & { status: 'loading' | 'ready' | 'error'; error?: string }>({ filter: '', rows: [], next: null, status: 'loading' })
+  const [loadingMore, setLoadingMore] = useState(false)
   const [spent, setSpent] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
@@ -166,7 +221,41 @@ export default function WorkflowsPage() {
   const dry = gated && run?.meta.dryRun ? run : null
   const now = useNow(dry?.status === 'success', 1000)
   const checked = validateForm(selected, text, defaults)
+  // The history reloads when the filter changes and whenever the run on screen changes state (it started, it finished).
+  const runState = `${run?.id ?? ''}:${run?.status ?? ''}`
+  useEffect(() => {
+    if (!admin) return
+    let current = true
+    fetchRuns({ workflow: filter || null }).then(
+      (page) => current && setHistory((h) => ({ ...applyNewest(h, page, filter), status: 'ready' })),
+      (e) => current && setHistory((h) => ({ ...h, status: 'error', error: e instanceof Error ? e.message : String(e) })),
+    )
+    return () => { current = false }
+  }, [admin, filter, runState])
+  const clock = useNow(admin, 30_000)
   const confirm = dry ? confirmState(dry, checked.ok ? checked.params : null, now, spent.has(dry.id)) : null
+
+  function open(row: RunRow) {
+    const id = openableWorkflow(row.workflow)
+    if (!id) return
+    setSelected(id)
+    setServerErrors({})
+    setMessage(null)
+    setRuns((r) => ({ ...r, [id]: row.id }))
+    setTexts((t) => ({ ...t, [id]: textFromParams(WORKFLOWS[id], row.params) }))
+  }
+
+  async function olderRuns() {
+    setLoadingMore(true)
+    try {
+      const page = await fetchRuns({ before: history.next, workflow: filter || null })
+      setHistory((h) => ({ ...h, rows: appendPage(h.rows, page.runs), next: page.next }))
+    } catch (e) {
+      setHistory((h) => ({ ...h, status: 'error', error: e instanceof Error ? e.message : String(e) }))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   function select(id: WorkflowId) {
     setSelected(id)
@@ -249,6 +338,19 @@ export default function WorkflowsPage() {
                 )}
               </>
             )}
+            <RunHistory
+              rows={history.rows}
+              status={history.status}
+              error={history.error}
+              now={clock}
+              filter={filter}
+              onFilter={setFilter}
+              onOpen={open}
+              activeId={run?.id ?? null}
+              hasMore={history.next !== null}
+              onMore={() => void olderRuns()}
+              loadingMore={loadingMore}
+            />
           </div>
         </main>
       )}

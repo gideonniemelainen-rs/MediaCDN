@@ -41,3 +41,8 @@ export function fieldErrors(id: WorkflowId, text: FormText, defaults: Params = {
   const wf = WORKFLOWS[id]
   return Object.fromEntries(Object.entries(r.errors).filter(([key]) => key === '' || (text[key] ?? '').trim() !== '' || !wf.params.some((p) => p.key === key)))
 }
+
+/** The form text for a run's recorded parameters, so an old run can be looked at (and run again) with its own values. */
+export function textFromParams(wf: Workflow, params: Record<string, unknown>): FormText {
+  return Object.fromEntries(formParams(wf).map((p) => [p.key, toText(p.type, params[p.key])]))
+}

@@ -67,3 +67,33 @@ export async function startRun(id: WorkflowId, params: Params, fetchFn: typeof f
 /** Follows one run. */
 export const watchRun = (id: string, onSnapshot: (run: Run) => void, onConnection: (live: boolean) => void) =>
   watchSnapshots<Run>(`/runs/${id}/events`, onSnapshot, onConnection)
+
+/** One row of the run history (pipeline/src/db/runs.mjs). */
+export interface RunRow {
+  id: string
+  workflow: string
+  params: Record<string, unknown>
+  dryRun: boolean
+  status: 'queued' | 'running' | 'success' | 'failed'
+  createdAt: number
+  endedAt: number | null
+  durationMs: number | null
+  errorCode: string | null
+  owner: string
+}
+
+export interface RunPage {
+  runs: RunRow[]
+  /** A cursor for the next (older) page, or null at the end. */
+  next: string | null
+}
+
+/** One page of the history, newest first. `before` is the previous page's `next`. */
+export async function fetchRuns({ before, workflow, limit = 15 }: { before?: string | null; workflow?: string | null; limit?: number } = {}, fetchFn: typeof fetch = fetch): Promise<RunPage> {
+  const q = new URLSearchParams({ limit: String(limit) })
+  if (before) q.set('before', before)
+  if (workflow) q.set('workflow', workflow)
+  const body = (await call(`/runs?${q}`, undefined, fetchFn)) as { runs?: RunRow[]; next?: unknown }
+  if (!Array.isArray(body.runs)) throw new WorkflowError('failed', 'unexpected answer from the server')
+  return { runs: body.runs, next: typeof body.next === 'string' ? body.next : null }
+}
