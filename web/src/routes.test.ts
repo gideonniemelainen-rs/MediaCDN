@@ -6,6 +6,8 @@ describe('routeFor', () => {
     expect(routeFor('/')).toBe('player')
     expect(routeFor('/upload')).toBe('upload')
     expect(routeFor('/upload/')).toBe('upload')
+    expect(routeFor('/titles/')).toBe('titles')
+    expect(routeFor('/titles')).toBe('titles')
     expect(routeFor('/analysis/')).toBe('analysis')
     expect(routeFor('/workflows/')).toBe('workflows')
     expect(routeFor('/settings')).toBe('settings')

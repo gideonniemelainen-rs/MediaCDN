@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import UploadPage from './upload/UploadPage.tsx'
 import AnalysisPage from './AnalysisPage.tsx'
+import TitlesPage from './titles/TitlesPage.tsx'
 import SettingsPage from './settings/SettingsPage.tsx'
 import WorkflowsPage from './workflows/WorkflowsPage.tsx'
 import { RequireAuth } from './auth/RequireAuth.tsx'
@@ -16,6 +17,11 @@ const PAGES = {
   upload: () => (
     <RequireAuth current="upload">
       <UploadPage />
+    </RequireAuth>
+  ),
+  titles: () => (
+    <RequireAuth current="titles">
+      <TitlesPage />
     </RequireAuth>
   ),
   analysis: () => (

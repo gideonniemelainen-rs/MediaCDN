@@ -1,9 +1,10 @@
 // There is no router: each page is a pathname. Links are plain anchors, so every navigation is a full page load.
-export type RouteId = 'player' | 'upload' | 'analysis' | 'settings' | 'workflows'
+export type RouteId = 'player' | 'upload' | 'titles' | 'analysis' | 'settings' | 'workflows'
 
 export const ROUTES: { id: RouteId; path: string; label: string }[] = [
   { id: 'player', path: '/', label: 'Player' },
   { id: 'upload', path: '/upload/', label: 'Upload' },
+  { id: 'titles', path: '/titles/', label: 'Titles' },
   { id: 'analysis', path: '/analysis/', label: 'Analysis' },
   { id: 'workflows', path: '/workflows/', label: 'Workflows' },
   { id: 'settings', path: '/settings/', label: 'Settings' },
