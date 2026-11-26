@@ -21,3 +21,10 @@
 .titles-page .stage-bar span { display: block; min-width: 2px; }
 .titles-page tr.slowest td { color: #fff; }
 .titles-page section { margin-bottom: 28px; }
+.titles-page .action .form-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; }
+.titles-page .action button { font: inherit; cursor: pointer; }
+.titles-page .notice { margin: 0; padding: 8px 10px; border-radius: 6px; background: #2b2412; color: #f2d58a; border: 1px solid #4a3d16; }
+.titles-page ul.targets { margin: 8px 0; padding-left: 18px; }
+.titles-page ol.run-stages { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+.titles-page .run-status pre.log { max-height: 240px; overflow: auto; background: #111; padding: 8px; border-radius: 4px; font-size: 12px; }
+.titles-page .error { color: #ff7b7b; }

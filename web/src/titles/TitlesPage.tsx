@@ -3,6 +3,7 @@ import { useAuth } from '../auth/useAuth'
 import { formatAge } from '../history/format'
 import NavBar from '../NavBar'
 import { formatBytes } from '../upload/format'
+import { TitleActions } from './TitleActions'
 import { DeliveryAnalysisView, UploadAnalysisView } from './AnalysisViews'
 import { fetchAnalysis, fetchTitle, fetchTitles, TitleError } from './api'
 import { describeEvent, livesLabel, localLabel, playerHref, s3Label, titleHref, titleIdFrom } from './format'
@@ -143,7 +144,7 @@ export function TabStrip({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => vo
   )
 }
 
-function TitleView({ id, now }: { id: string; now: number }) {
+function TitleView({ id, now, isAdmin }: { id: string; now: number; isAdmin: boolean }) {
   const load = useCallback(() => fetchTitle(id), [id])
   const [result, reload] = useLoad(load)
   const [tab, setTab] = useState<Tab>('overview')
@@ -161,7 +162,14 @@ function TitleView({ id, now }: { id: string; now: number }) {
         <>
           <TabStrip tab={tab} onChange={setTab} />
           <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
-            {tab === 'overview' ? <TitleOverview title={result.value} now={now} /> : <AnalysisTab id={id} kind={tab} now={now} />}
+            {tab === 'overview' ? (
+              <>
+                <TitleOverview title={result.value} now={now} />
+                {isAdmin && <TitleActions title={result.value} onSeeAnalysis={() => setTab('delivery')} />}
+              </>
+            ) : (
+              <AnalysisTab id={id} kind={tab} now={now} />
+            )}
           </div>
         </>
       )}
@@ -193,7 +201,7 @@ export default function TitlesPage() {
   return (
     <div className="app">
       <NavBar current="titles" />
-      <main className="analysis titles-page">{id ? <TitleView id={id} now={now} /> : <TitleList now={now} isAdmin={isAdmin} />}</main>
+      <main className="analysis titles-page">{id ? <TitleView id={id} now={now} isAdmin={isAdmin} /> : <TitleList now={now} isAdmin={isAdmin} />}</main>
     </div>
   )
 }
