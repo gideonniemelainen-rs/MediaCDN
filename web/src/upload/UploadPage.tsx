@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_UPLOAD_OPTIONS, type UploadOptions } from '@shared/upload-options.ts'
-import { fetchCapabilities, fetchHealth, fetchJobs, uploadFile } from './api'
+import { answerGate, fetchCapabilities, fetchHealth, fetchJobs, uploadFile } from './api'
 import { draftStages } from './draft'
 import { activeStageId, formatBytes } from './format'
 import { useJob, useNow } from './hooks'
+import { GatePanel } from './GatePanel'
 import { OptionsPanel } from './OptionsPanel'
 import { draftGraph, repair, type Capabilities } from './options'
 import { ResultPlayer } from './ResultPlayer'
@@ -22,6 +23,8 @@ export default function UploadPage() {
   const [caps, setCaps] = useState<Capabilities | null>(null)
   const [pending, setPending] = useState<File | null>(null)
   const [options, setOptions] = useState<UploadOptions>(DEFAULT_UPLOAD_OPTIONS)
+  const [answering, setAnswering] = useState(false)
+  const [gateError, setGateError] = useState<string | null>(null)
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [jobId, setJobId] = useState<string | null>(null)
   const [uploading, setUploading] = useState<Uploading | null>(null)
@@ -68,10 +71,12 @@ export default function UploadPage() {
     return uploading ? draftStages(draftGraph(uploading.options), uploading) : []
   }, [job, uploading])
 
+  // A job waiting for a person is not working: its clock should not tick.
   const working = !!uploading || job?.status === 'running' || job?.status === 'queued'
   const now = useNow(working)
   const shown = selected ?? activeStageId(stages)
   const stage = stages.find((s) => s.id === shown)
+  const waiting = job?.stages.find((s) => s.status === 'awaiting' && s.gate)
   const published = job?.stages.find((s) => s.id === 'publish' && s.status === 'success')?.result as PublishResult | null | undefined
 
   // Choosing a file only picks it; nothing is sent until Start, so the options can be read first.
@@ -102,6 +107,19 @@ export default function UploadPage() {
       setUploading(null)
     } finally {
       abort.current = null
+    }
+  }
+
+  async function answer(a: 'confirm' | 'decline') {
+    if (!job) return
+    setAnswering(true)
+    setGateError(null)
+    try {
+      await answerGate(job.id, a)
+    } catch (e) {
+      setGateError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setAnswering(false)
     }
   }
 
@@ -180,6 +198,7 @@ export default function UploadPage() {
               {selected !== null && <button type="button" onClick={() => setSelected(null)}>Follow progress</button>}
             </div>
             <WorkflowGraph stages={stages} selected={shown} onSelect={setSelected} now={now} />
+            {waiting && <GatePanel stage={waiting} busy={answering} error={gateError} onConfirm={() => void answer('confirm')} onDecline={() => void answer('decline')} />}
             {stage && <StageDetails stage={stage} now={now} />}
             {published && <ResultPlayer id={published.id} />}
           </>

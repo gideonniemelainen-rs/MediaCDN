@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { DASH_MANIFEST, HLS_MASTER, isTitleFile } from '../../../shared/src/title-layout.ts'
 import { WORKFLOWS, validateParams } from '../../../shared/src/workflows.ts'
 import { createHandoff } from '../handoff.mjs'
+import { installFakeAws, s3Root } from '../testing/fake-aws.mjs'
 import { createRunManager } from '../runs.mjs'
 import { createWorkflows } from './index.mjs'
 import { spawnStage } from './spawn.mjs'
@@ -213,39 +214,13 @@ test('package a title: a packager that fails leaves the existing title in place 
 // --- the S3 workflows, against a fake `aws` ------------------------------------------------------------------------
 
 
-const REPO_ROOT = join(import.meta.dirname, '../../..')
-
-const FAKE_AWS = `#!/usr/bin/env node
-const { appendFileSync, readdirSync } = require('node:fs')
-const a = process.argv.slice(2)
-appendFileSync(process.env.AWS_LOG, JSON.stringify({ args: a, profile: process.env.AWS_PROFILE ?? null, home: process.env.HOME ?? null, config: process.env.AWS_CONFIG_FILE ?? null, hasKey: 'AWS_ACCESS_KEY_ID' in process.env || 'AWS_SECRET_ACCESS_KEY' in process.env, hasDb: 'DATABASE_URL' in process.env }) + '\\n')
-if (process.env.AWS_FAIL) { console.error('An error occurred (AccessDenied): not allowed'); process.exit(255) }
-if (a[0] === 's3' && a[1] === 'sync') {
-  const [src, dest] = [a[2], a[3]]
-  const inc = a[a.indexOf('--include') + 1].replace('*', '')
-  for (const f of readdirSync(src).filter((n) => n.endsWith(inc))) console.log((a.includes('--dryrun') ? '(dryrun) ' : '') + 'upload: ' + src + '/' + f + ' to ' + dest + '/' + f)
-} else if (a[0] === 's3api') {
-  const prefix = a[a.indexOf('--prefix') + 1]
-  console.log(JSON.stringify(prefix === 'media/' ? { CommonPrefixes: [{ Prefix: 'media/bbb/' }] } : { Contents: [{ Key: prefix }] }))
-} else if (a[0] === 's3' && a[1] === 'cp') console.log('upload: ' + a[2] + ' to ' + a[3])
-`
-
 function s3Setup(over = {}) {
-  const root = fresh('s3root')
-  for (const f of ['scripts/upload-s3.sh', 'tools/s3-index.mjs']) {
-    mkdirSync(join(root, f, '..'), { recursive: true })
-    copyFileSync(join(REPO_ROOT, f), join(root, f))
-  }
-  symlinkSync(join(REPO_ROOT, 'shared'), join(root, 'shared'))
+  const root = s3Root(dir)
   for (const f of ['master.m3u8', 'manifest.mpd', 'init-0.m4s', 'chunk-0-00001.m4s', 'chunk-0-00002.m4s']) put(root, `origin/bbb/${f}`, 'x')
-  const bin = fresh('bin')
-  writeFileSync(join(bin, 'aws'), FAKE_AWS)
-  chmodSync(join(bin, 'aws'), 0o755)
-  const log = join(bin, 'calls.jsonl')
-  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+  const aws = installFakeAws(dir)
   const hostEnv = { HOME: '/home/someone', AWS_CONFIG_FILE: '/home/someone/.aws/config', AWS_ACCESS_KEY_ID: 'AKIA-MUST-NOT-LEAK', AWS_SECRET_ACCESS_KEY: 'nope', DATABASE_URL: 'postgres://secret', ...over.hostEnv }
-  const workflows = createWorkflows({ root, hostEnv, env: { PATH: `${bin}:${process.env.PATH}`, AWS_LOG: log, ...over.env } })
-  return { workflows, calls }
+  const workflows = createWorkflows({ root, hostEnv, env: { ...aws.env, ...over.env } })
+  return { workflows, calls: aws.calls }
 }
 
 /** Runs a workflow's dry run, then (when asked) the confirmed run, through a real run manager. */

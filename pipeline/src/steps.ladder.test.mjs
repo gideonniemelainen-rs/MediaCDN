@@ -103,5 +103,6 @@ test('an unknown packager in the environment is refused when the pipeline is mad
 test('the pipeline hands over its steps with the tables that hold them', () => {
   const p = pipeline({})
   assert.equal(p.handoff, UPLOAD_HANDOFF)
-  assert.deepEqual(Object.keys(p.steps).sort(), ['ladder', 'normalise', 'package', 'probe', 'publish', 'validate', 'verify'])
+  assert.deepEqual(Object.keys(p.steps).sort(), ['ladder', 'normalise', 'package', 'probe', 'publish', 's3-index', 's3-review', 's3-upload', 'validate', 'verify'])
+  assert.equal(typeof p.handoffFor, 'function')
 })

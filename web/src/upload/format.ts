@@ -30,6 +30,8 @@ const WORDS: Record<StageStatus, string> = {
   failed: 'failed',
   skipped: 'skipped',
   cached: 'reused a cached result',
+  awaiting: 'waiting for you',
+  declined: 'declined',
 }
 export const statusWord = (s: StageStatus): string => WORDS[s]
 
@@ -41,11 +43,11 @@ export function describeStage(stage: Stage, now: number): string {
 }
 
 /**
- * The stage to show by default: the one running, else the one that failed, else the last that
- * finished, else the first.
+ * The stage to show by default: the one running, else the one waiting for a person, else the one that failed, else the last
+ * that finished, else the first.
  */
 export function activeStageId(stages: Pick<Stage, 'id' | 'status'>[]): string | null {
   const find = (s: StageStatus) => stages.find((x) => x.status === s)
   const done = stages.filter((s) => s.status === 'success' || s.status === 'cached')
-  return (find('running') ?? find('failed') ?? done.at(-1) ?? stages[0])?.id ?? null
+  return (find('running') ?? find('awaiting') ?? find('failed') ?? done.at(-1) ?? stages[0])?.id ?? null
 }

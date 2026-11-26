@@ -38,6 +38,20 @@ function StatusIcon({ status }: { status: StageStatus }) {
           <path d="M6 6l6 6M12 6l-6 6" stroke="#111" strokeWidth="2" strokeLinecap="round" />
         </svg>
       )
+    case 'awaiting':
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="9" r="8" fill="currentColor" />
+          <path d="M7 5.5v7M11 5.5v7" stroke="#111" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      )
+    case 'declined':
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M5.5 9h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      )
     case 'skipped':
       return (
         <svg {...common}>

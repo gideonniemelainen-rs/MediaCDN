@@ -1,12 +1,14 @@
 // Shapes of the pipeline server's job snapshots (pipeline/src/stages.mjs, pipeline/src/steps.mjs).
 
-export type StageStatus = 'queued' | 'running' | 'success' | 'failed' | 'skipped' | 'cached'
-export type JobStatus = 'queued' | 'running' | 'success' | 'failed'
+export type StageStatus = 'queued' | 'running' | 'success' | 'failed' | 'skipped' | 'cached' | 'awaiting' | 'declined'
+export type JobStatus = 'queued' | 'running' | 'success' | 'failed' | 'awaiting'
 
 export interface Stage {
   id: string
   label: string
   needs: string[]
+  /** A stage that waits for a person (confirm or decline). */
+  gate?: boolean
   status: StageStatus
   startedAt: number | null
   endedAt: number | null
@@ -21,6 +23,7 @@ export interface StageDef {
   id: string
   label: string
   needs: string[]
+  gate?: boolean
 }
 
 /** A job snapshot. `M` is what the job carries about itself: an upload's file, or a workflow run's parameters. */
@@ -88,5 +91,9 @@ export interface LadderResult {
 /** `packager` is absent on jobs packaged before it was recorded (those used ffmpeg). */
 export interface PackageResult { rungs: { height: number; kbps: number }[]; bytes: number; packager?: 'ffmpeg' | 'shaka' }
 export interface VerifyResult { ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; renditions: { bandwidth: number; resolution: string | null }[] }
+/** The S3 review stage: what would be uploaded, waiting for a Confirm. `decision` is added when someone answers. */
+export interface S3ReviewResult { bucket: string; destination: string; files: number; size: string | null; exists: boolean | null; decision?: 'confirmed' | 'declined'; by?: string }
+export interface S3UploadResult { files: number; destination: string }
+export interface S3IndexResult { titles: number }
 export interface PublishResult { id: string; path: string; urls: { hls: string; dash: string } }
 export interface UploadResult { name: string; bytes: number; sha256: string; mbPerSecond: number }

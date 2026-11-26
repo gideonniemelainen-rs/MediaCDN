@@ -30,6 +30,10 @@ Terms used in code, docs and architecture reviews. Use these names; add to this 
 
 **Job / Stage** — an upload's run through the pipeline (probe, validate, normalise, ladder, package, verify, publish). Each Job and Stage is recorded in Postgres and streamed to the Upload page.
 
+**Upload options** — what a person chooses before an upload starts: the packager (`default` meaning the Packaging setting, `ffmpeg`, or `shaka`) and whether to publish to S3 (admins only). Recorded on the job (`meta.options`) and deciding its stage graph. `shared/src/upload-options.ts`.
+
+**Gate** — a stage that has done its part and waits for a person (`awaiting`); confirming makes it succeed, declining makes it `declined` and skips what needs it, and a job that declines is still a success. The S3 review is the one gate so far. A waiting job leaves the queue and is held in memory only.
+
 **Stage output** — what a stage hands to later stages (its `out`), as distinct from its `result`, which is what is shown and stored. Declared in tables next to each graph's steps (`UPLOAD_HANDOFF`, each workflow's `handoff`) and read through `ctx.in`, which exposes only the outputs of the stage's own upstream stages that it declared. `pipeline/src/handoff.mjs`.
 
 **Workflow** — a named, typed task with parameters, defined once in `shared/src/workflows.ts`: probe sources, fetch sources, package a title, make ads, smoke-test the origin, run the benchmark, upload to S3, rebuild the S3 index. The page draws its form and stage graph from that definition and the server validates against it. Replaces running the standalone scripts by hand; the scripts still work by hand.

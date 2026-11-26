@@ -35,6 +35,8 @@
 .upload-page .chip.success, .upload-page .chip.cached { color: var(--ok); background: #12261a; }
 .upload-page .chip.running { color: var(--run); background: #12202f; }
 .upload-page .chip.failed { color: var(--bad); background: #2e1717; }
+.upload-page .chip.awaiting { color: var(--warn); background: #2b2412; }
+.upload-page .chip.declined { color: var(--idle); background: #222; }
 
 /* Workflow graph */
 .upload-page .wf-scroll { overflow-x: auto; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
@@ -52,6 +54,8 @@
 .upload-page .wf-node.success, .upload-page .wf-node.cached { border-left-color: var(--ok); }
 .upload-page .wf-node.running { border-left-color: var(--run); }
 .upload-page .wf-node.failed { border-left-color: var(--bad); }
+.upload-page .wf-node.awaiting { border-left-color: var(--warn); }
+.upload-page .wf-node.declined { opacity: .75; }
 .upload-page .wf-node.skipped { opacity: .6; }
 .upload-page .wf-label { font-weight: 600; }
 .upload-page .wf-time { grid-column: 2; font: 11px ui-monospace, monospace; color: #aaa; }
@@ -63,6 +67,8 @@
 .upload-page .icon.success, .upload-page .icon.cached { color: var(--ok); }
 .upload-page .icon.running { color: var(--run); animation: up-spin .9s linear infinite; }
 .upload-page .icon.failed { color: var(--bad); }
+.upload-page .icon.awaiting { color: var(--warn); }
+.upload-page .icon.declined { color: var(--idle); }
 
 @keyframes up-spin { to { transform: rotate(360deg); } }
 @keyframes up-dash { to { stroke-dashoffset: -18; } }
@@ -102,6 +108,7 @@
 .upload-page .dot.success { background: var(--ok); }
 .upload-page .dot.running { background: var(--run); }
 .upload-page .dot.failed { background: var(--bad); }
+.upload-page .dot.awaiting { background: var(--warn); }
 
 /* Options shown before an upload starts */
 .upload-page .options .opt-group { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 6px 10px; }
@@ -110,3 +117,8 @@
 .upload-page .opt.off { cursor: not-allowed; opacity: .65; }
 .upload-page .opt input { margin-top: 3px; }
 .upload-page .opt-actions { display: flex; gap: 8px; padding-top: 6px; }
+
+/* The gate: a job waiting for a person */
+.upload-page .gate { border: 1px solid #4a3d16; background: #1d1a10; border-radius: 8px; padding: 10px 14px; }
+.upload-page .gate h2 { margin: 0 0 4px; font-size: 14px; color: var(--warn); }
+.upload-page .gate-actions { display: flex; gap: 8px; padding-top: 8px; flex-wrap: wrap; }

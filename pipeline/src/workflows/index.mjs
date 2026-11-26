@@ -9,6 +9,7 @@ import { runBench, parseTargets, summaryLines } from '../../../tools/bench-run.m
 import { sourceHeight } from '../../../scripts/package-title.mjs'
 import { StageError } from '../run.mjs'
 import { verifyTitleDir } from '../verify-dir.mjs'
+import { createS3 } from '../s3.mjs'
 import { spawnStage } from './spawn.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
@@ -25,19 +26,14 @@ const exists = (p) => stat(p).then(() => true, () => false)
  * @param {string} [o.mediaDir]   where source files are (default <root>/media/src)
  * @param {string} [o.originDir]  where Titles are (default <root>/origin)
  * @param {Record<string, string>} [o.env]  extra environment for the child processes
- * @param {Record<string, string|undefined>} [o.hostEnv]  where the S3 workflows find the host's AWS profile settings
+ * @param {Record<string, string|undefined>} [o.hostEnv]  where the S3 workflows find the host's AWS profile settings (see s3.mjs)
  */
 export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'), originDir = join(root, 'origin'), env = {}, bench = runBench, hostEnv = process.env } = {}) {
   const node = process.execPath
   const script = (...parts) => join(root, ...parts)
   const run = (file, args, h, extra = {}) => spawnStage({ cmd: node, args: [script(file), ...args], cwd: root, env: { ...env, ...extra }, h })
 
-  // What the S3 workflows hand the AWS CLI: the bucket, and where the host's profile lives (HOME and the config file
-  // locations, so the profile in ~/.aws resolves). Never an access key: credentials come from the profile, not from here.
-  const PROFILE_VARS = ['HOME', 'AWS_PROFILE', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_REGION', 'AWS_DEFAULT_REGION']
-  const awsEnv = (bucket) => ({ ...Object.fromEntries(PROFILE_VARS.filter((k) => hostEnv[k]).map((k) => [k, hostEnv[k]])), S3_BUCKET: bucket })
-  const bash = (file, args, h, extra) => spawnStage({ cmd: 'bash', args: [script(file), ...args], cwd: root, env: { ...env, ...extra }, h })
-  const counted = (lines) => lines.filter((l) => /^(\(dryrun\) )?upload:/.test(l)).length
+  const s3 = createS3({ root, env, hostEnv })
 
   return {
     'probe-sources': {
@@ -152,28 +148,26 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
 
     // The two S3 workflows are gated: without `confirm` they only look (the dry run), and a real run needs the id of a
     // successful dry run (the run manager checks it). The steps below are chosen by `dryRun`, so the dry run's steps cannot
-    // pass --go however they are called.
+    // write however they are called. The S3 work itself is s3.mjs, which the upload pipeline's S3 stages use too.
     'upload-s3': {
       handoff: NOTHING,
       steps: ({ params, dryRun }) => {
-        const e = awsEnv(params.bucket)
         if (dryRun) {
           return {
             async 'dry-run'(_ctx, h) {
-              const { lines } = await bash('scripts/upload-s3.sh', [params.slug], h, e)
-              const size = lines.find((l) => l.startsWith('size:'))?.slice(5).trim()
-              return { summary: `would upload ${counted(lines)} files${size ? ` (${size})` : ''} to s3://${params.bucket}/media/${params.slug}/`, result: { files: counted(lines), size: size ?? null } }
+              const r = await s3.review(params.slug, params.bucket, h)
+              return { summary: `would upload ${r.files} files${r.size ? ` (${r.size})` : ''} to ${r.destination}`, result: { files: r.files, size: r.size } }
             },
           }
         }
         return {
           async upload(_ctx, h) {
-            const { lines } = await bash('scripts/upload-s3.sh', [params.slug, '--go', '--no-index'], h, e)
-            return { summary: `uploaded ${counted(lines)} files to s3://${params.bucket}/media/${params.slug}/` }
+            const r = await s3.upload(params.slug, params.bucket, h)
+            return { summary: `uploaded ${r.files} files to ${r.destination}` }
           },
           async index(_ctx, h) {
-            const { lines } = await run('tools/s3-index.mjs', ['--go'], h, e)
-            return { summary: lastLine(lines, 'index uploaded') }
+            const r = await s3.index(params.bucket, h, { go: true })
+            return { summary: r.last }
           },
         }
       },
@@ -182,20 +176,18 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     'rebuild-s3-index': {
       handoff: NOTHING,
       steps: ({ params, dryRun }) => {
-        const e = awsEnv(params.bucket)
         if (dryRun) {
           return {
             async 'dry-run'(_ctx, h) {
-              const { lines } = await run('tools/s3-index.mjs', [], h, e)
-              const titles = lines.filter((l) => /^\s+"id":/.test(l)).length
-              return { summary: `would list ${titles} titles in s3://${params.bucket}/media/index.json`, result: { titles } }
+              const r = await s3.index(params.bucket, h, { go: false })
+              return { summary: `would list ${r.titles} titles in s3://${params.bucket}/media/index.json`, result: { titles: r.titles } }
             },
           }
         }
         return {
           async index(_ctx, h) {
-            const { lines } = await run('tools/s3-index.mjs', ['--go'], h, e)
-            return { summary: lastLine(lines, 'index uploaded') }
+            const r = await s3.index(params.bucket, h, { go: true })
+            return { summary: r.last }
           },
         }
       },

@@ -70,3 +70,20 @@ export function watchSnapshots<T>(path: string, onSnapshot: (snapshot: T) => voi
 /** Follows one upload job. */
 export const watchJob = (id: string, onSnapshot: (job: Job) => void, onConnection: (live: boolean) => void) =>
   watchSnapshots<Job>(`/jobs/${id}/events`, onSnapshot, onConnection)
+
+/**
+ * Answers a job that is waiting at a gate: confirm carries on (uploading to S3), decline ends the job without it. The job
+ * itself arrives over its event stream; this returns the answer's own snapshot and throws the server's reason when it cannot be taken.
+ */
+export async function answerGate(id: string, answer: 'confirm' | 'decline'): Promise<Job> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/jobs/${id}/${answer}`, { method: 'POST', cache: 'no-store' })
+  } catch {
+    throw new Error('could not reach the pipeline server')
+  }
+  if (res.status === 401) sessionEnded()
+  const body = (await res.json().catch(() => ({}))) as { error?: string }
+  if (!res.ok) throw new Error(body.error ?? `request failed (${res.status})`)
+  return body as unknown as Job
+}

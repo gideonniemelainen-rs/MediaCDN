@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { formatBytes, formatDuration, stageElapsed, statusWord } from './format'
 import type {
-  LadderResult, NormaliseResult, PackageResult, ProbeResult, PublishResult, Stage, UploadResult, ValidateResult, VerifyResult,
+  LadderResult, NormaliseResult, PackageResult, ProbeResult, PublishResult, S3IndexResult, S3ReviewResult, S3UploadResult, Stage, UploadResult, ValidateResult, VerifyResult,
 } from './types'
 
 export function Rows({ rows }: { rows: [string, ReactNode][] }) {
@@ -144,10 +144,33 @@ function Publish({ r }: { r: PublishResult }) {
   return <Rows rows={[['Title id', <code key="i">{r.id}</code>], ['Directory', r.path], ['HLS', r.urls.hls], ['DASH', r.urls.dash]]} />
 }
 
+function S3Review({ r }: { r: S3ReviewResult }) {
+  return (
+    <Rows
+      rows={[
+        ['Destination', <code key="d">{r.destination}</code>],
+        ['Files', String(r.files)],
+        ...(r.size ? ([['Size', r.size]] as [string, ReactNode][]) : []),
+        ['Already in the bucket', r.exists === null ? 'unknown' : r.exists ? 'yes: files that differ are replaced' : 'no'],
+        ...(r.decision ? ([['Decision', r.decision === 'confirmed' ? `confirmed${r.by ? ` by ${r.by}` : ''}` : `declined${r.by ? ` by ${r.by}` : ''}`]] as [string, ReactNode][]) : []),
+      ]}
+    />
+  )
+}
+
+function S3Upload({ r }: { r: S3UploadResult }) {
+  return <Rows rows={[['Destination', <code key="d">{r.destination}</code>], ['Files', String(r.files)]]} />
+}
+
+function S3Index({ r }: { r: S3IndexResult }) {
+  return <Rows rows={[['Titles in the index', String(r.titles)]]} />
+}
+
 // The field each stage's result must carry to be shown. A failed stage's result may be just
 // `{ code }` (a probe that could not read the file, say), which these components cannot render.
 const REQUIRES: Record<string, string> = {
   upload: 'bytes', probe: 'info', validate: 'warnings', normalise: 'decisions', ladder: 'rungs', package: 'rungs', verify: 'checks', publish: 'urls',
+  's3-review': 'destination', 's3-upload': 'destination', 's3-index': 'titles',
 }
 
 function Result({ stage }: { stage: Stage }) {
@@ -164,6 +187,9 @@ function Result({ stage }: { stage: Stage }) {
     case 'package': return <Package r={r as unknown as PackageResult} />
     case 'verify': return <Verify r={r as unknown as VerifyResult} />
     case 'publish': return <Publish r={r as unknown as PublishResult} />
+    case 's3-review': return <S3Review r={r as unknown as S3ReviewResult} />
+    case 's3-upload': return <S3Upload r={r as unknown as S3UploadResult} />
+    case 's3-index': return <S3Index r={r as unknown as S3IndexResult} />
     default: return <pre className="log">{JSON.stringify(r, null, 2)}</pre>
   }
 }

@@ -132,7 +132,11 @@ test('the base tables fit a graph with the S3 stages, and a stage that declares 
 
 const db = await openTestDb()
 describe('S3 is for admins', { skip: !db && SKIP }, () => {
-  after(() => db?.close())
+  // Servers first, then the database they use: closing the schema under a running server leaves the process waiting.
+  after(async () => {
+    await Promise.all(cleanup.splice(0).map((f) => f()))
+    await db?.close()
+  })
   test('an admin can ask for it; anyone else is refused, and may still choose a packager', async () => {
     const users = createUsers(db.pool)
     await db.pool.query('TRUNCATE users CASCADE')
