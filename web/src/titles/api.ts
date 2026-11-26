@@ -1,6 +1,6 @@
 // Client for the pipeline server's /titles routes. Any signed-in user may read them; what comes back is already scoped.
 import { sessionEnded } from '../auth/store'
-import type { TitleDetail, TitleSummary } from './types'
+import type { TitleAnalysis, TitleDetail, TitleSummary } from './types'
 
 const BASE = '/api/pipeline'
 
@@ -35,3 +35,6 @@ export const fetchTitles = async (fetchFn: typeof fetch = fetch): Promise<TitleS
 
 export const fetchTitle = (id: string, fetchFn: typeof fetch = fetch): Promise<TitleDetail> =>
   call<TitleDetail>(`/titles/${encodeURIComponent(id)}`, fetchFn)
+
+export const fetchAnalysis = (id: string, fetchFn: typeof fetch = fetch): Promise<TitleAnalysis> =>
+  call<TitleAnalysis>(`/titles/${encodeURIComponent(id)}/analysis`, fetchFn)

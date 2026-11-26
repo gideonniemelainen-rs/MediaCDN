@@ -107,9 +107,7 @@ describe('readLaunch', () => {
     expect(readLaunch('')).toEqual({})
   })
 
-  it('reads the benchmark run whose report to show, and only a run id', () => {
-    expect(readLaunch('?bench=1a2b3c4d')).toEqual({ bench: '1a2b3c4d' })
-    expect(readLaunch('?bench=1a2b3c4d&delivery=local')).toEqual({ bench: '1a2b3c4d', delivery: 'local' })
-    for (const bad of ['../x', '1A2B3C4D', '1a2b3c4', '1a2b3c4d5', '<script>', 'zzzzzzzz']) expect(readLaunch(`?bench=${encodeURIComponent(bad)}`), bad).toEqual({})
+  it('no longer reads ?bench=: a Title\'s reports are on its Titles page', () => {
+    expect(readLaunch('?bench=1a2b3c4d')).toEqual({})
   })
 })

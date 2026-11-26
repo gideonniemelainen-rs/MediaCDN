@@ -57,12 +57,15 @@ function uploadAnalysis(event, job) {
   const result = (id) => job.stages.find((s) => s.id === id)?.result
   const ladder = result('ladder')
   const validate = result('validate')
+  const packaged = result('package')
   return {
     id: event.id, at: event.at, status: event.status, durationMs: event.durationMs, owner: event.owner, name: event.name,
     options: event.options, bytes: job.meta?.bytes ?? null,
     stages,
     ladder: ladder ? { fixed: ladder.fixed ?? null, reason: ladder.reason ?? null, class: ladder.class ?? null, rungs: ladder.rungs ?? [] } : null,
     warnings: validate?.warnings ?? [],
+    packager: packaged?.packager ?? null,
+    packagedBytes: packaged?.bytes ?? null,
   }
 }
 

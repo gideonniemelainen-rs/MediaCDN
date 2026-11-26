@@ -129,6 +129,7 @@ describe('Titles', () => {
         stages: [
           { id: 'validate', label: 'Validate', status: 'success', startedAt: 100, endedAt: 150, summary: 'ok', result: { warnings: ['vfr'] } },
           { id: 'ladder', label: 'Ladder', status: 'success', startedAt: 150, endedAt: 450, summary: '4 rungs', result: { fixed: false, class: 'film', rungs: [{ height: 360 }], reason: undefined } },
+          { id: 'package', label: 'Package', status: 'success', startedAt: 400, endedAt: 440, summary: 'x', result: { packager: 'shaka', bytes: 5000 } },
           { id: 'publish', label: 'Publish', status: 'running', startedAt: 450, endedAt: null },
         ],
       },
@@ -143,11 +144,12 @@ describe('Titles', () => {
       const a = await withReports().analysis(alice, 'mine')
       assert.equal(a.uploads.length, 1)
       const u = a.uploads[0]
-      assert.deepEqual(u.stages.map((s) => [s.id, s.durationMs]), [['validate', 50], ['ladder', 300], ['publish', null]])
+      assert.deepEqual(u.stages.map((s) => [s.id, s.durationMs]), [['validate', 50], ['ladder', 300], ['package', 40], ['publish', null]])
       assert.deepEqual(u.ladder, { fixed: false, reason: null, class: 'film', rungs: [{ height: 360 }] })
       assert.deepEqual(u.warnings, ['vfr'])
       assert.deepEqual(u.options, { packager: 'shaka', publishToS3: true })
       assert.equal(u.bytes, 1000)
+      assert.deepEqual([u.packager, u.packagedBytes], ['shaka', 5000])
     })
 
     test('a stored benchmark report is attached to the run that made it, and a run without one is left out', async () => {

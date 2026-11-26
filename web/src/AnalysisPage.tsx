@@ -7,6 +7,7 @@ import { describeRun } from './history/run'
 import { RunDetail } from './history/RunDetail'
 import type { RunRow, UploadRow } from './history/types'
 import NavBar from './NavBar'
+import { titleHref } from './titles/format'
 import { formatBytes, formatDuration } from './upload/format'
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' }
@@ -99,7 +100,7 @@ export default function AnalysisPage() {
                   return (
                     <tr key={r.id}>
                       <td title={new Date(r.createdAt).toLocaleString()}>{formatAge(r.createdAt, now)}</td>
-                      <td className="name">{r.name}</td>
+                      <td className="name">{r.name}{r.outputId && <> <a href={titleHref(r.outputId)}>Title</a></>}</td>
                       <td className="num">{r.bytes === null ? '' : formatBytes(r.bytes)}</td>
                       <td>
                         <span className={`pill ${r.status}`}>{r.status}</span>

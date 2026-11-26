@@ -13,7 +13,7 @@ import { fetchCatalog, fetchRuns, startRun, WorkflowError, type Catalog, type Ru
 import { confirmMessage, confirmState, copyText, type ConfirmState } from './confirm'
 import { fieldErrors, formParams, initialText, serverDefaults, textFromParams, validateForm, type FormText } from './form'
 import { appendPage, applyNewest, durationLabel, formatWhen, openableWorkflow, paramsSummary, workflowLabel, type HistoryState } from './history'
-import { playerUrlForRun } from './open-in-player'
+import { titleUrlForRun } from './open-on-title'
 import { RunResult } from './RunResult'
 import { useRun } from './useRun'
 import './workflows.css'
@@ -118,7 +118,7 @@ function RunView({ run, live }: { run: Run; live: boolean }) {
   const now = useNow(working)
   const shown = selected ?? activeStageId(run.stages)
   const stage = run.stages.find((s) => s.id === shown)
-  const playerUrl = playerUrlForRun(run)
+  const titleUrl = titleUrlForRun(run)
   return (
     <>
       <section className="card" aria-label="Run">
@@ -127,7 +127,7 @@ function RunView({ run, live }: { run: Run; live: boolean }) {
           <span className={`chip ${run.status}`}>{run.status}</span>
           <code>{run.id}</code>
           {!live && <span className="muted">reconnecting…</span>}
-          {playerUrl && <a href={playerUrl}>Open in Player</a>}
+          {titleUrl && <a href={titleUrl}>See it on the Title page</a>}
         </div>
         {run.status === 'queued' && <p className="muted">Waiting its turn: uploads and runs go one at a time.</p>}
         <WorkflowGraph stages={run.stages} selected={shown} onSelect={setSelected} now={now} />

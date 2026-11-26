@@ -29,13 +29,19 @@ interface Props {
   /** Events drawn on the baseline, such as rebuffers. */
   markers?: ChartMarker[]
   markerLabel?: string
+  /** How a position on the x axis reads (default: seconds). A chart whose x is a round or a run says so here. */
+  formatX?: (t: number) => string
+  /** The heading of the x column in the table twin (default "Time"). */
+  xLabel?: string
+  /** What a line is called at its end (default Q1..Q4, the quadrant). */
+  slotName?: (slot: number) => string
 }
 
 const HEIGHT = 220
 const M = { l: 48, r: 68, t: 12, b: 28 }
 const seriesColor = (slot: number) => `var(--series-${(slot % 4) + 1})`
 
-export function LineChart({ title, unit, series, duration, format = formatCompact, markers = [], markerLabel }: Props) {
+export function LineChart({ title, unit, series, duration, format = formatCompact, markers = [], markerLabel, formatX = formatSeconds, xLabel = 'Time', slotName = (slot) => `Q${slot + 1}` }: Props) {
   const [frame, width] = useElementWidth<HTMLDivElement>()
   const [cursor, setCursor] = useState<number | null>(null)
   const [asTable, setAsTable] = useState(false)
@@ -134,7 +140,7 @@ export function LineChart({ title, unit, series, duration, format = formatCompac
           <table className="chart-table">
             <thead>
               <tr>
-                <th>Time</th>
+                <th>{xLabel}</th>
                 {series.map((s) => (
                   <th key={s.slot}>{s.label}</th>
                 ))}
@@ -143,7 +149,7 @@ export function LineChart({ title, unit, series, duration, format = formatCompac
             <tbody>
               {rows.map((r) => (
                 <tr key={r.t}>
-                  <td>{formatSeconds(r.t)}</td>
+                  <td>{formatX(r.t)}</td>
                   {r.values.map((v, i) => (
                     <td key={series[i].slot}>{v === null ? '–' : format(v)}</td>
                   ))}
@@ -178,7 +184,7 @@ export function LineChart({ title, unit, series, duration, format = formatCompac
                 </g>
               ))}
               {niceTicks(0, span, Math.max(2, Math.floor(plotW / 90))).map((t) => (
-                <text key={t} className="tick" x={x(t)} y={HEIGHT - 8} textAnchor="middle">{formatSeconds(t)}</text>
+                <text key={t} className="tick" x={x(t)} y={HEIGHT - 8} textAnchor="middle">{formatX(t)}</text>
               ))}
               <line className="axis" x1={M.l} x2={M.l + plotW} y1={y(0)} y2={y(0)} />
 
@@ -193,7 +199,7 @@ export function LineChart({ title, unit, series, duration, format = formatCompac
               ))}
               {ends.map(({ py, slots }) => (
                 <text key={slots.join()} className="end-label" x={M.l + plotW + 6} y={py} dominantBaseline="middle">
-                  {slots.map((slot) => `Q${slot + 1}`).join(' ')}
+                  {slots.map(slotName).join(' ')}
                 </text>
               ))}
 
@@ -208,7 +214,7 @@ export function LineChart({ title, unit, series, duration, format = formatCompac
           )}
           {cursor !== null && (
             <div className="chart-tip" style={flip ? { right: width - cx + 12, top: M.t } : { left: cx + 12, top: M.t }} role="status">
-              <div className="tip-time">{formatSeconds(cursor)}</div>
+              <div className="tip-time">{formatX(cursor)}</div>
               {readout.map(({ s, v }) => (
                 <div key={s.slot} className="tip-row">
                   <span className="key" style={{ background: seriesColor(s.slot) }} aria-hidden="true" />

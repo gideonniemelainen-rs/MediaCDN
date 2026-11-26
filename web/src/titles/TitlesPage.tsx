@@ -3,7 +3,8 @@ import { useAuth } from '../auth/useAuth'
 import { formatAge } from '../history/format'
 import NavBar from '../NavBar'
 import { formatBytes } from '../upload/format'
-import { fetchTitle, fetchTitles, TitleError } from './api'
+import { DeliveryAnalysisView, UploadAnalysisView } from './AnalysisViews'
+import { fetchAnalysis, fetchTitle, fetchTitles, TitleError } from './api'
 import { describeEvent, livesLabel, localLabel, playerHref, s3Label, titleHref, titleIdFrom } from './format'
 import type { TitleDetail, TitleSummary } from './types'
 import './titles.css'
@@ -107,9 +108,45 @@ export function TitleOverview({ title, now }: { title: TitleDetail; now: number 
   )
 }
 
+export type Tab = 'overview' | 'upload' | 'delivery'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'upload', label: 'Upload analysis' },
+  { id: 'delivery', label: 'Delivery analysis' },
+]
+
+/** The analysis behind one of the two analysis tabs. It is fetched when the tab is first opened, not with the Title. */
+function AnalysisTab({ id, kind, now }: { id: string; kind: 'upload' | 'delivery'; now: number }) {
+  const load = useCallback(() => fetchAnalysis(id), [id])
+  const [result, reload] = useLoad(load)
+  if (result.state === 'loading') return <p className="muted">Loading…</p>
+  if (result.state === 'error') {
+    return (
+      <p className="auth-error" role="alert">
+        {result.message} <button type="button" onClick={reload}>Retry</button>
+      </p>
+    )
+  }
+  return kind === 'upload' ? <UploadAnalysisView analysis={result.value} now={now} /> : <DeliveryAnalysisView analysis={result.value} now={now} />
+}
+
+/** The tab strip. Only the open tab's panel is drawn. */
+export function TabStrip({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
+  return (
+    <div className="tabs" role="tablist" aria-label="Title">
+      {TABS.map((t) => (
+        <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="tab-panel" onClick={() => onChange(t.id)}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function TitleView({ id, now }: { id: string; now: number }) {
   const load = useCallback(() => fetchTitle(id), [id])
   const [result, reload] = useLoad(load)
+  const [tab, setTab] = useState<Tab>('overview')
   return (
     <section aria-labelledby="title-h">
       <p><a href="/titles/">All Titles</a></p>
@@ -120,7 +157,14 @@ function TitleView({ id, now }: { id: string; now: number }) {
           {result.message} {result.kind !== 'notFound' && <button type="button" onClick={reload}>Retry</button>}
         </p>
       )}
-      {result.state === 'ready' && <TitleOverview title={result.value} now={now} />}
+      {result.state === 'ready' && (
+        <>
+          <TabStrip tab={tab} onChange={setTab} />
+          <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
+            {tab === 'overview' ? <TitleOverview title={result.value} now={now} /> : <AnalysisTab id={id} kind={tab} now={now} />}
+          </div>
+        </>
+      )}
     </section>
   )
 }

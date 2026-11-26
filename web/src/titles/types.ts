@@ -47,3 +47,56 @@ export type TitleEvent = UploadEvent | RunEvent | BenchmarkEvent
 export interface TitleDetail extends TitleSummary {
   events: TitleEvent[]
 }
+
+// GET /titles/:id/analysis
+export interface StageTiming {
+  id: string
+  label: string
+  status: string
+  summary: string | null
+  durationMs: number | null
+}
+export interface UploadAnalysis {
+  id: string
+  at: number
+  status: string
+  durationMs: number | null
+  owner: string
+  name: string
+  options: { packager?: string; publishToS3?: boolean } | null
+  bytes: number | null
+  stages: StageTiming[]
+  ladder: { fixed: boolean | null; reason: string | null; class: string | null; rungs: { height: number; kbps: number }[] } | null
+  warnings: string[]
+  packager: string | null
+  packagedBytes: number | null
+}
+export interface BenchmarkAnalysis {
+  runId: string
+  at: number
+  owner: string
+  schemaVersion: number
+  /** Checked with `isReport` before use: a stored report may be from a shape this page does not know. */
+  report: unknown
+}
+export interface SessionFigures {
+  runId: string
+  at: number
+  owner: string
+  slot: number
+  streamId: string
+  delivery: string
+  startupMs: number | null
+  rebufferCount: number | null
+  rebufferRatio: number | null
+  avgBitrateKbps: number | null
+  meanSegmentLatencyMs: number | null
+  throughputKbps: number | null
+  errors: number | null
+}
+export interface TitleAnalysis {
+  id: string
+  uploads: UploadAnalysis[]
+  benchmarks: BenchmarkAnalysis[]
+  sessions: SessionFigures[]
+}

@@ -50,7 +50,7 @@ export default function App() {
   })
   const [showStats, setShowStats] = useState(true)
   const [showPanel, setShowPanel] = useState(true)
-  const [showBench, setShowBench] = useState(!!launch.bench)
+  const [showBench, setShowBench] = useState(false)
   // Unfocused quadrants are capped at 360p, which makes bitrate and segment times incomparable with the focused one.
   // Until someone flips the switch it follows the settings' default, which can arrive after the first render.
   const [uncappedChoice, setUncappedChoice] = useState<boolean | null>(null)
@@ -243,7 +243,7 @@ export default function App() {
       </div>
 
       {showPanel && <TelemetryPanel />}
-      {showBench && <BenchPanel runId={launch.bench} />}
+      {showBench && <BenchPanel />}
 
       <footer className="credits">
         {shown.map((s) => (
