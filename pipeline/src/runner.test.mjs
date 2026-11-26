@@ -117,3 +117,88 @@ test('skipDownstream follows the graph transitively and leaves independent branc
   job = skipDownstream(job, 3)
   assert.deepEqual(statuses(job), { a: 'failed', b: 'skipped', c: 'skipped', x: 'queued' })
 })
+
+// --- the hand-off between stages ----------------------------------------------------------------------------------
+
+import { createHandoff } from './handoff.mjs'
+
+const chain3 = [
+  { id: 'a', label: 'A', needs: [] },
+  { id: 'b', label: 'B', needs: ['a'] },
+  { id: 'c', label: 'C', needs: ['b'] },
+]
+const chainJob = () => newJob({ id: 'a1b2c3d4', meta: {}, now: 0, stages: chain3 })
+const tables = { outputs: { a: ['x'], b: ['y'] }, reads: { b: { a: ['x'] }, c: { a: ['x'], b: ['y'] } } }
+const hand = (over = {}) => createHandoff({ stages: chain3, ...tables, ...over })
+const status = (job) => Object.fromEntries(job.stages.map((s) => [s.id, s.status]))
+
+test('a stage reads what its ancestors handed on, through ctx.in', async () => {
+  const seen = []
+  const steps = {
+    a: async () => ({ out: { x: 1 } }),
+    b: async (ctx) => ({ out: { y: ctx.in.a.x + 1 } }),
+    c: async (ctx) => { seen.push([ctx.in.a.x, ctx.in.b.y]); return { summary: 'done' } },
+  }
+  const final = await runJob(chainJob(), steps, {}, { handoff: hand() })
+  assert.equal(final.status, 'success')
+  assert.deepEqual(seen, [[1, 2]])
+})
+
+test('the out is not part of what is shown or stored', async () => {
+  const steps = { a: async () => ({ summary: 's', result: { shown: true }, out: { x: 1 } }), b: async () => ({ out: { y: 2 } }), c: async () => ({}) }
+  const final = await runJob(chainJob(), steps, {}, { handoff: hand() })
+  assert.deepEqual(final.stages[0].result, { shown: true })
+  assert.ok(!JSON.stringify(final).includes('"x"'))
+})
+
+test('a stage that does not hand on what it declared fails, with the hand-off code, and its dependants are skipped', async () => {
+  const steps = { a: async () => ({ out: {} }), b: async () => ({ out: { y: 1 } }), c: async () => ({}) }
+  const final = await runJob(chainJob(), steps, {}, { handoff: hand() })
+  assert.deepEqual(status(final), { a: 'failed', b: 'skipped', c: 'skipped' })
+  assert.equal(final.stages[0].result.code, 'E_HANDOFF')
+  assert.match(final.stages[0].summary, /a did not hand on x/)
+})
+
+test('a stage that hands on more than it declared fails', async () => {
+  const steps = { a: async () => ({ out: { x: 1, extra: 2 } }), b: async () => ({ out: { y: 1 } }), c: async () => ({}) }
+  const final = await runJob(chainJob(), steps, {}, { handoff: hand() })
+  assert.match(final.stages[0].summary, /does not declare/)
+})
+
+test('a stage that reads what it did not declare fails at the read', async () => {
+  const steps = { a: async () => ({ out: { x: 1 } }), b: async (ctx) => ({ out: { y: ctx.in.c } }), c: async () => ({}) }
+  const final = await runJob(chainJob(), steps, {}, { handoff: hand() })
+  assert.deepEqual(status(final), { a: 'success', b: 'failed', c: 'skipped' })
+  assert.equal(final.stages[1].result.code, 'E_HANDOFF')
+  assert.match(final.stages[1].summary, /b reads c, which it did not declare/)
+})
+
+test('a cache hit hands on like any other result', async () => {
+  const steps = { a: async () => ({ status: 'cached', out: { x: 7 } }), b: async (ctx) => ({ out: { y: ctx.in.a.x } }), c: async (ctx) => ({ summary: String(ctx.in.b.y) }) }
+  const final = await runJob(chainJob(), steps, {}, { handoff: hand() })
+  assert.equal(final.stages[0].status, 'cached')
+  assert.equal(final.stages[2].summary, '7')
+})
+
+test('stages that run in parallel each get their own view and keep their outputs apart', async () => {
+  const diamond = [
+    { id: 'a', label: 'A', needs: [] },
+    { id: 'b', label: 'B', needs: ['a'] },
+    { id: 'c', label: 'C', needs: ['a'] },
+    { id: 'd', label: 'D', needs: ['b', 'c'] },
+  ]
+  const h = createHandoff({ stages: diamond, outputs: { a: ['seed'], b: ['v'], c: ['v'] }, reads: { b: { a: ['seed'] }, c: { a: ['seed'] }, d: { b: ['v'], c: ['v'] } } })
+  const slow = (ms, v) => async (ctx) => { await new Promise((r) => setTimeout(r, ms)); return { out: { v: `${v}${ctx.in.a.seed}` } } }
+  const steps = { a: async () => ({ out: { seed: 1 } }), b: slow(20, 'b'), c: slow(5, 'c'), d: async (ctx) => ({ summary: `${ctx.in.b.v},${ctx.in.c.v}` }) }
+  const final = await runJob(newJob({ id: 'a1b2c3d4', meta: {}, now: 0, stages: diamond }), steps, {}, { handoff: h })
+  assert.equal(final.status, 'success')
+  assert.equal(final.stages.find((s) => s.id === 'd').summary, 'b1,c1')
+})
+
+test('without a handoff nothing changes: ctx is passed as it was and out is ignored', async () => {
+  const ctx = { shared: {} }
+  const steps = { a: async (c) => { c.shared.n = 1; return { out: { ignored: true } } }, b: async (c) => ({ summary: String(c.shared.n), in: undefined }), c: async (c) => ({ summary: String('in' in c) }) }
+  const final = await runJob(chainJob(), steps, ctx, {})
+  assert.equal(final.stages[1].summary, '1')
+  assert.equal(final.stages[2].summary, 'false')
+})

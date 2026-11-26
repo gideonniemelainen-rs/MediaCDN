@@ -12,12 +12,15 @@ export class StageError extends Error {
 }
 
 /**
- * `steps[stageId](ctx, helpers)` returns `{ status?, summary?, result? }` (status defaults to
- * `success`; a step reports a cache hit as `cached`). Helpers: `progress(0..1)` and `log(line)`.
+ * `steps[stageId](ctx, helpers)` returns `{ status?, summary?, result?, out? }` (status defaults to
+ * `success`; a step reports a cache hit as `cached`). `out` is what the stage hands to later stages, not what is shown.
+ * With a `handoff` (handoff.mjs) each step gets `ctx.in`, a view of the outputs it declared reading, and its `out` is held
+ * to what it declared. Helpers: `progress(0..1)` and `log(line)`.
  * Stages whose dependencies are done run together, so a fan-out in the graph runs in parallel.
  */
-export async function runJob(job, steps, ctx, { emit = () => {}, now = Date.now, progressEveryMs = 200 } = {}) {
+export async function runJob(job, steps, ctx, { emit = () => {}, now = Date.now, progressEveryMs = 200, handoff } = {}) {
   let current = job
+  const produced = {} // each finished stage's `out`, by stage id
   const update = (fn) => {
     current = fn(current)
     emit(current)
@@ -45,8 +48,13 @@ export async function runJob(job, steps, ctx, { emit = () => {}, now = Date.now,
         try {
           const step = steps[id]
           if (!step) throw new StageError('E_NO_STEP', `no step implemented for ${id}`)
-          const out = (await step(ctx, helpers)) ?? {}
-          update((j) => finishStage(j, id, { status: out.status ?? 'success', summary: out.summary, result: out.result }, now()))
+          // A copy of ctx per stage, so stages running together each have their own `in`.
+          const returned = (await step(handoff ? { ...ctx, in: handoff.inputsFor(id, produced) } : ctx, helpers)) ?? {}
+          if (handoff) {
+            handoff.checkOutput(id, returned.out)
+            if (returned.out !== undefined && returned.out !== null) produced[id] = returned.out
+          }
+          update((j) => finishStage(j, id, { status: returned.status ?? 'success', summary: returned.summary, result: returned.result }, now()))
         } catch (e) {
           const result = { code: e.code ?? 'E_INTERNAL', ...(e.result ?? {}) }
           update((j) => skipDownstream(finishStage(j, id, { status: 'failed', summary: e.message, result }, now()), now()))

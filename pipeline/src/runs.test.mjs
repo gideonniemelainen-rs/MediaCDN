@@ -261,3 +261,28 @@ test('a dry run stays spent across a restart', async () => {
   const b = await gated({ work })
   assert.throws(() => b.confirm(d.id), refused(/already used|15 minutes/))
 })
+
+test('a workflow can give hand-off tables, and a run is held to them', async () => {
+  const good = { handoff: { outputs: { run: ['report'] }, reads: { report: { run: ['report'] } } }, steps: () => ({ run: async () => ({ out: { report: { n: 1 } } }), report: async (ctx) => ({ summary: `n=${ctx.in.run.report.n}` }) }) }
+  const m = await createRunManager({ work: dirOf('ho1'), workflows: { bench: good }, newId: ids })
+  const started = m.start({ workflow: 'bench', params: {} })
+  await m.idle()
+  assert.equal(m.get(started.id).status, 'success')
+  assert.equal(m.get(started.id).stages[1].summary, 'n=1')
+
+  const bad = { ...good, steps: () => ({ run: async () => ({}), report: ok("") }) }
+  const m2 = await createRunManager({ work: dirOf('ho2'), workflows: { bench: bad }, newId: ids })
+  const failed = m2.start({ workflow: 'bench', params: {} })
+  await m2.idle()
+  assert.equal(m2.get(failed.id).stages[0].result.code, 'E_HANDOFF')
+  assert.equal(m2.get(failed.id).stages[1].status, 'skipped')
+})
+
+test('a workflow that cannot build its steps fails the run instead of leaving it queued', async () => {
+  const m = await createRunManager({ work: dirOf('nobuild'), workflows: { bench: { steps: () => { throw new Error('bad config') } } }, newId: ids })
+  const started = m.start({ workflow: 'bench', params: {} })
+  await m.idle()
+  const done = m.get(started.id)
+  assert.equal(done.status, 'failed')
+  assert.match(done.stages[0].summary, /bad config/)
+})

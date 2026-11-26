@@ -3,11 +3,13 @@
 // the page that draws an upload draws a run. Snapshots, persistence and history are the job store's (jobstore.mjs).
 //
 // `workflows[id].steps({ params, dryRun })` returns the step functions by stage id (see runJob). The stage list itself
-// comes from the registry (shared/src/workflows.ts), so what the page draws and what runs cannot disagree.
+// comes from the registry (shared/src/workflows.ts), so what the page draws and what runs cannot disagree. A workflow may
+// also give `handoff: { outputs, reads }`, its tables for what its stages hand to each other (see handoff.mjs).
 import { randomBytes } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { WORKFLOWS, isDryRun, isWorkflowId, stagesFor } from '../../shared/src/workflows.ts'
+import { createHandoff } from './handoff.mjs'
 import { createJobStore } from './jobstore.mjs'
 import { createQueue } from './queue.mjs'
 import { runJob } from './run.mjs'
@@ -87,13 +89,21 @@ export async function createRunManager({ work, workflows, queue = createQueue(),
       const id = newId()
       const dryRun = isDryRun(workflow, params)
       const meta = { workflow, name: WORKFLOWS[workflow].label, params, dryRun, userId }
-      const job = newJob({ id, meta, now: now(), stages: stagesFor(workflow, params) })
+      const stages = stagesFor(workflow, params)
+      const job = newJob({ id, meta, now: now(), stages })
+      const tables = workflows[workflow].handoff
       store.publish(job)
       const runDir = join(dir, id)
       queue.add(async () => {
         await mkdir(runDir, { recursive: true })
-        const steps = workflows[workflow].steps({ params, dryRun })
-        return runJob(job, steps, { meta, params, dir: runDir, shared: {} }, { emit: store.publish, now })
+        let steps
+        try {
+          steps = workflows[workflow].steps({ params, dryRun })
+        } catch (e) {
+          // A workflow that cannot even build its steps must fail the run where it can be seen, not leave it queued for ever.
+          steps = Object.fromEntries(stages.map((st) => [st.id, async () => { throw e }]))
+        }
+        return runJob(job, steps, { meta, params, dir: runDir, shared: {} }, { emit: store.publish, now, handoff: tables && createHandoff({ stages, ...tables }) })
       })
       return job
     },
