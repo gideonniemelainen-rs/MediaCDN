@@ -61,7 +61,8 @@ export async function createJobStore({ dir, now = Date.now, onChange }) {
     if (!isTerminal(job)) {
       const t = now()
       for (const s of job.stages) {
-        if (s.status === 'running') job = finishStage(job, s.id, { status: 'failed', summary: 'interrupted by a server restart', result: { code: 'E_INTERRUPTED' } }, t)
+        // A stage that was running, or waiting for a person (their answer cannot arrive: the job's state was in memory), is lost.
+        if (s.status === 'running' || s.status === 'awaiting') job = finishStage(job, s.id, { status: 'failed', summary: 'interrupted by a server restart', result: { code: 'E_INTERRUPTED' } }, t)
       }
       if (!isTerminal(job)) {
         // Still queued: it never started. Fail the first queued stage so the job ends visibly.

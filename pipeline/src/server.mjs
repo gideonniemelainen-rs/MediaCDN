@@ -5,6 +5,7 @@
 //   POST /uploads           raw video body, X-Filename header, optional X-Upload-Options (JSON); starts a job
 //   GET  /capabilities      which packagers can run here and whether S3 publishing is set up (with the reason when not)
 //   GET  /jobs, /jobs/:id   job summaries, one job snapshot (your own; an admin sees all)
+//   POST /jobs/:id/confirm, /jobs/:id/decline   answer a job waiting at a gate (its owner, or an admin)
 //   GET  /jobs/:id/events   server-sent events: the current snapshot, then every change
 //   GET  /uploads, /uploads/:id   upload history from the database (needs `history`)
 //   GET  /settings          the settings overrides, their revisions and the highest revision (no session needed)
@@ -393,6 +394,20 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
       if (path === '/workflows' || path.startsWith('/workflows/') || path === '/runs' || path.startsWith('/runs/')) return await handleWorkflows(req, res, path, url, user)
       if (path === '/benchmarks' || path.startsWith('/benchmarks/')) return await handleBenchmarks(req, res, path, url, user)
       if (req.method === 'POST' && path === '/uploads') return await handleUpload(req, res, user)
+      // The answer to a job that is waiting at a gate (confirm or decline). Only someone who can see the job can answer it, and
+      // someone else's job is reported as missing, as everywhere else.
+      const gate = /^\/jobs\/([0-9a-f]{8})\/(confirm|decline)$/.exec(path)
+      if (gate) {
+        if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
+        const target = manager.get(gate[1])
+        if (!target || !canSee(user, target)) return json(res, 404, { error: 'not found' })
+        try {
+          return json(res, 200, publicJob(manager.resolveGate(gate[1], { confirm: gate[2] === 'confirm', by: user?.username })))
+        } catch (e) {
+          if (e.status) return json(res, e.status, { error: e.message })
+          throw e
+        }
+      }
       if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
 
       // The graph the UI draws while a file is still uploading, before any job exists.
