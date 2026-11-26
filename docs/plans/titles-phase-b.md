@@ -1,0 +1,79 @@
+# Step 7, phase B: Titles and analysis
+
+Status: planned 2026-11-26, after phase A was used (upload options, Shaka, S3 with the gate, the bucket setting: all checked by the owner). Replaces items 7-12 of `titles.md`, which stays the record of phase A and of decisions 1-8. Terms are in `CONTEXT.md`. Decisions 1-5 confirmed by the owner 2026-11-26. Item 7 done 2026-11-26 (`pipeline/src/titles.mjs`, `db/title-records.mjs`, `GET /titles` and `/titles/:id`, wired in `bin/serve.mjs`; 21 new tests, node suites 469 pass, 1 skipped). Two points the plan did not spell out: the workflows are admin-only, so Title actions (item 11) are admin-only too; and a Title that exists only in S3 is visible to admins only.
+
+## Why
+
+Phase A gave an upload its choices and its S3 gate. What is still missing is the review the owner asked for: after an upload, "deeply analyze the uploading workflow performance for future reference", and benchmark the delivery of that same Title once it is in S3, each run tied to it. Today a Title is only a folder name; its uploads, runs and benchmarks are three unrelated lists (Analysis page), and the interim "Open in Player" shows a benchmark's numbers without loading the video.
+
+## What the records already say about a Title
+
+| Place | How it names the Title | Notes |
+|---|---|---|
+| `origin/<id>/` | directory name | what is playable locally; sample titles and uploads alike |
+| `uploads.output_id` | column | set when the pipeline has chosen the id; the upload's snapshot holds its options, stage timings and results |
+| `workflow_runs.params` | `slug` or `id` | package, upload-s3, rebuild index, benchmark; the snapshot holds the run's stages |
+| `benchmark_sessions.stream_id` | the Title id with `-hls`, `-dash`, `live-` decoration | the browser benchmark; one row per quadrant |
+| `work/runs/<id>/report.json` | by run | the CLI-style benchmark report; a file only |
+| S3 bucket | prefix `<id>/` and the index | cannot be listed without the aws CLI; the review stage already asks if a Title is there |
+| `work/uploads/<id>/`, `work/<jobKey>/mezzanine.mkv` | by upload | kept source and mezzanine, never deleted |
+
+Decision 6 stands: derive Titles by joining these, no `titles` table.
+
+## Target shape
+
+**`pipeline/src/titles.mjs`** (one module, deep: a small interface over all the joining). `createTitles({ origin, work, db, s3Index })` returns:
+- `list({ user })` -> `[{ id, local: {present, bytes}, s3: {known, present}, createdAt, source: 'upload' | 'sample', uploads: n, runs: n, lastBenchmark }]`
+- `get(id, { user })` -> the same, plus `events` (uploads, workflow runs, benchmark sessions, newest first, each with a type, time, status and a link to its snapshot) and `retention` (what is kept and sizes).
+- Stream-id matching is one function, `titleOfStream(streamId, knownIds)`: strip the known decorations, then require an exact id match against the known Titles, so an id that happens to end in `-hls` is resolved by the known list and never by the suffix alone.
+- The seam is the dependencies: the origin and work directories, the db handles, the S3 lookup. Tests use temp directories and the real Postgres test schema, as the other db tests do.
+- S3 presence is only ever what the last review or index run recorded (an event), not a live listing: a page load never calls AWS.
+
+**API** (signed in; a non-admin sees their own uploads' Titles and the samples, an admin sees all):
+- `GET /titles`, `GET /titles/:id`
+- `GET /titles/:id/analysis` -> the numbers the charts need, already shaped (see Analysis)
+- `POST /titles/:id/actions/{publish|benchmark|repackage}` -> starts the matching Workflow run with the parameters filled in and returns the run id; the run's rules (dry-run, confirm, admin-only S3) are the Workflow's own, not re-implemented
+- `DELETE /titles/:id/kept` (source and mezzanine) and `DELETE /titles/:id` (the local Title), both admin or owner, both refused while a job or run for the Title is active
+
+**Pages.**
+- `/titles/` the list, `/titles/?id=<id>` one Title (no router, as for the other pages): header with where it lives and sizes; tabs Overview (events), Upload analysis, Delivery analysis; the actions as buttons that open a short confirm panel, not a form of raw fields.
+- The Player's `?bench=` path and "Open in Player" go; the Analysis page keeps the run list but each row links to its Title.
+
+**Analysis.**
+- *Upload*: per-stage time (a stacked bar), the ladder chosen vs. the fixed table with bytes per rung, validation warnings, the packager and options used, and this upload compared with the Title's earlier uploads and with the median of the user's. Everything is already in the upload snapshot, so no new capture.
+- *Delivery*: per Delivery, first-segment and TTFB by round, percentiles, throughput, cache hit ratio, the cost projection; the same Title's runs over time. The benchmark report becomes durable: stored as an `artifacts` row (a migration extends `owner_kind` with `workflow_run`), written when the run ends, so deleting the work directory does not lose it.
+- Two chart additions beside `LineChart`: a per-round series and a grouped/stacked bar; the maths stays in `chart-math.ts`, pure and tested.
+
+**Retention.** The Titles page shows what each Title keeps and its size (source, mezzanine, packaged files, run reports). "Remove source and mezzanine" frees it and records an event; re-package is then off for that Title with the reason. "Delete local Title" removes `origin/<id>/` and says S3 is untouched (no DeleteObject by design). No automatic expiry in this step: a default rule is proposed below, not enforced.
+
+## Work, in order
+
+Each item ends green (`node --test shared/ scripts/ pipeline/ tools/`, `cd web && npx tsc -b && npx vitest run && npm run build`), one commit each.
+
+7. **Titles module and API (read side).** `titles.mjs`, `titleOfStream`, `GET /titles`, `GET /titles/:id`, scoping by user. Tests: joining across all record kinds, the suffix edge case, a Title only in S3 events, scoping, no AWS call.
+8. **Durable benchmark reports.** Migration 004, an artifact written at the end of a benchmark run (and backfilled lazily from `report.json` on first read), `GET /titles/:id/analysis`. Tests with the real schema.
+9. **Titles pages.** Route, list, Title page with Overview, pure view-logic modules tested, components by static rendering as before.
+10. **Analysis views and charts.** Upload and Delivery tabs, the two chart variants; remove Open in Player and `?bench=`; Analysis rows link to the Title.
+11. **Title actions.** The three action endpoints over the existing Workflows; buttons and confirm panels; benchmark across the Deliveries enabled in Settings (targets from `deliveries.ts`, none typed); the result appears on the Title when the run ends.
+12. **Retention.** Sizes, remove kept files, delete local Title, the active-job guard; re-package disabled with a reason when the source is gone.
+13. **Docs.** README (flows, not scripts), `docs/architecture.md`, `CONTEXT.md` (Title, Event, Retention), the manual-check list in `docs/plans/gui-pages.md`.
+
+## Decisions proposed (to confirm)
+
+1. **Samples count as Titles** (source `sample`), listed with the uploads, so the benchmark flow works on them too. Recommended: yes.
+2. **Visibility:** non-admins see their own uploads' Titles plus samples; admins see everything. Recommended, matching how uploads are scoped today.
+3. **Benchmark action** runs the existing browser-less benchmark Workflow against the enabled Deliveries and records it on the Title; the browser benchmark (the Player's quadrants) stays as is and its sessions also appear as events when the stream id resolves to a Title. Recommended.
+4. **Retention default:** keep everything (as now), show sizes, and offer removal by hand. No expiry job in this step. Recommended; an expiry setting can follow once sizes are visible.
+5. **Re-package** reuses the mezzanine if present, else the source, with a chosen packager, and replaces the local files; S3 is not touched until a publish is confirmed again. Recommended.
+
+## Verification
+
+- Automated per item as above; item 7 and 8 against the Postgres test schema, item 12 against temp directories.
+- Manual (owner): open `/titles/`, check a sample Title and an upload's Title, read the Upload analysis against the Upload page's stage timings, run a benchmark from the Title and see it appear in Delivery analysis, remove a kept source and see re-package turn off, delete a throwaway local Title. S3 listing checks remain the owner's (a real bucket).
+
+## Risks
+
+- **Join cost:** the list joins four stores per request; fine at this size (tens of Titles), to be cached or indexed if it grows. Measured in item 7, not assumed.
+- **Old records:** uploads made before `output_id` was reliably set, and runs whose params use other names, may not join. Shown as "unattributed" in the Analysis list rather than dropped.
+- **Report shape drift:** the stored benchmark report carries `schema_version`; the analysis reads it defensively and shows "report format not supported" instead of failing.
+- **Deleting while in use:** a delete or removal racing a running job; the guard in item 12 refuses it, tested with a stub job.

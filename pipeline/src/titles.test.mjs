@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { createTitles, titleOfStream } from './titles.mjs'
+
+const admin = { id: 'u-admin', role: 'admin' }
+const alice = { id: 'u-alice', role: 'user' }
+const bob = { id: 'u-bob', role: 'user' }
+
+describe('titleOfStream', () => {
+  const known = new Set(['bbb', 'ugc-x', 'odd-hls'])
+  test('strips the decorations the catalog adds, when the result is a known Title', () => {
+    assert.equal(titleOfStream('bbb-hls', known), 'bbb')
+    assert.equal(titleOfStream('bbb-dash', known), 'bbb')
+    assert.equal(titleOfStream('live-bbb', known), 'bbb')
+    assert.equal(titleOfStream('live-ugc-x-hls', known), 'ugc-x')
+  })
+  test('a Title whose own id looks decorated resolves to itself first', () => {
+    assert.equal(titleOfStream('odd-hls', known), 'odd-hls')
+  })
+  test('never guesses: an unknown stream belongs to no Title', () => {
+    assert.equal(titleOfStream('akamai-bbb', known), null)
+    assert.equal(titleOfStream('nope-hls', known), null)
+  })
+})
+
+describe('Titles', () => {
+  let origin
+  before(async () => {
+    origin = await mkdtemp(join(tmpdir(), 'titles-'))
+    for (const [id, files] of Object.entries({ bbb: ['master.m3u8', 'chunk-0-00001.m4s'], mine: ['manifest.mpd', 'init-0.m4s'], theirs: ['master.m3u8'], ads: ['ads.json'] })) {
+      await mkdir(join(origin, id))
+      for (const f of files) await writeFile(join(origin, id, f), 'x'.repeat(10))
+    }
+  })
+  after(() => rm(origin, { recursive: true, force: true }))
+
+  const records = {
+    uploads: async () => [
+      { id: 'a0000001', userId: alice.id, owner: 'alice', name: 'mine.mp4', status: 'success', outputId: 'mine', at: 3000, durationMs: 900, options: { packager: 'shaka', publishToS3: true }, s3: true },
+      { id: 'b0000001', userId: bob.id, owner: 'bob', name: 'theirs.mp4', status: 'success', outputId: 'theirs', at: 2000, durationMs: 800, options: null, s3: false },
+    ],
+    workflowRuns: async () => [
+      { id: 'r0000001', userId: admin.id, owner: 'admin', workflow: 'bench', params: { slug: 'bbb' }, dryRun: false, status: 'success', at: 5000, durationMs: 100 },
+      { id: 'r0000002', userId: admin.id, owner: 'admin', workflow: 'upload-s3', params: { slug: 's3only', bucket: 'b' }, dryRun: false, status: 'success', at: 4000, durationMs: 100 },
+      { id: 'r0000003', userId: admin.id, owner: 'admin', workflow: 'probe-sources', params: {}, dryRun: false, status: 'success', at: 4500, durationMs: 1 },
+    ],
+    benchmarkSessions: async () => [
+      { runId: 'run-1', userId: alice.id, owner: 'alice', at: 6000, slot: 0, streamId: 'mine-hls', delivery: 'local', startupMs: 10 },
+      { runId: 'run-1', userId: alice.id, owner: 'alice', at: 6000, slot: 1, streamId: 'mine-hls', delivery: 's3', startupMs: 12 },
+      { runId: 'run-1', userId: alice.id, owner: 'alice', at: 6000, slot: 2, streamId: 'akamai-bbb', delivery: 'local', startupMs: 1 },
+    ],
+  }
+  const titles = () => createTitles({ origin, records })
+
+  test('only folders that hold a packaged Title are Titles, with their sizes', async () => {
+    const ids = (await titles().list(admin)).map((t) => t.id)
+    assert.ok(!ids.includes('ads'), 'a folder with no manifest is not a Title')
+    assert.deepEqual(ids.sort(), ['bbb', 'mine', 's3only', 'theirs'])
+    const bbb = (await titles().list(admin)).find((t) => t.id === 'bbb')
+    assert.deepEqual(bbb.local, { present: true, files: 2, bytes: 20 })
+  })
+
+  test('a Title is a sample unless an upload made it', async () => {
+    const list = await titles().list(admin)
+    assert.equal(list.find((t) => t.id === 'bbb').source, 'sample')
+    assert.equal(list.find((t) => t.id === 'mine').source, 'upload')
+  })
+
+  test('where it lives in S3 is only what a successful upload recorded', async () => {
+    const list = await titles().list(admin)
+    assert.deepEqual(list.find((t) => t.id === 'mine').s3, { known: true, present: true, at: 3000 }, 'the upload\'s own S3 stages')
+    assert.deepEqual(list.find((t) => t.id === 's3only').s3, { known: true, present: true, at: 4000 }, 'the workflow, with no local files')
+    assert.equal(list.find((t) => t.id === 's3only').local.present, false)
+    assert.deepEqual(list.find((t) => t.id === 'theirs').s3, { known: false, present: false })
+  })
+
+  test('events join uploads, runs and benchmarks, newest first', async () => {
+    const mine = await titles().get(admin, 'mine')
+    assert.deepEqual(mine.events.map((e) => e.type), ['benchmark', 'upload'])
+    assert.deepEqual(mine.events[0].deliveries, ['local', 's3'], 'two quadrants of one run are one event')
+    assert.equal(mine.benchmarks, 1)
+    const bbb = await titles().get(admin, 'bbb')
+    assert.deepEqual(bbb.events.map((e) => [e.type, e.workflow]), [['run', 'bench']])
+  })
+
+  test('a run with no Title parameter is not on any Title', async () => {
+    const all = await titles().list(admin)
+    assert.ok(all.every((t) => t.events === undefined))
+    const events = (await Promise.all(all.map((t) => titles().get(admin, t.id)))).flatMap((t) => t.events)
+    assert.ok(!events.some((e) => e.workflow === 'probe-sources'))
+  })
+
+  test('a user sees the samples and the Titles they uploaded, not another user\'s', async () => {
+    assert.deepEqual((await titles().list(alice)).map((t) => t.id).sort(), ['bbb', 'mine'])
+    assert.deepEqual((await titles().list(bob)).map((t) => t.id).sort(), ['bbb', 'theirs'])
+    assert.equal(await titles().get(alice, 'theirs'), undefined)
+    assert.equal(await titles().get(alice, 's3only'), undefined, 'a Title that is only in S3 is the admin\'s')
+    assert.equal(await titles().get(alice, 'ads'), undefined)
+  })
+
+  test('a user sees only their own events on a Title', async () => {
+    const bbbForBob = await titles().get(bob, 'bbb')
+    assert.deepEqual(bbbForBob.events, [], 'the admin\'s benchmark run is not bob\'s to see')
+    assert.equal(bbbForBob.runs, 0)
+    assert.equal(bbbForBob.lastBenchmark, null)
+  })
+
+  test('events carry no user id', async () => {
+    const mine = await titles().get(admin, 'mine')
+    assert.ok(mine.events.every((e) => !('userId' in e)))
+  })
+
+  test('the list is most recently active first', async () => {
+    assert.deepEqual((await titles().list(admin)).map((t) => t.id), ['mine', 'bbb', 's3only', 'theirs'])
+  })
+
+  test('an origin that is not there means no local Titles, not an error', async () => {
+    const t = createTitles({ origin: join(origin, 'missing'), records })
+    assert.deepEqual((await t.list(admin)).map((x) => x.id).sort(), ['mine', 's3only', 'theirs', 'bbb'].sort())
+  })
+})

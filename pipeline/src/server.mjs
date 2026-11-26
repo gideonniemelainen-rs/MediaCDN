@@ -15,6 +15,8 @@
 //   GET  /runs, /runs/:id, /runs/:id/events, /runs/:id/files/:name.json   run history, one run, its live events, what it produced
 //   POST /benchmarks        save a benchmark run; GET /benchmarks, /benchmarks/:id,
 //                           /benchmarks/:id/artifacts/:kind; DELETE /benchmarks/:id (all yours; admin: all)
+//   GET  /titles, /titles/:id   the Titles (derived from folders, uploads, runs and benchmarks) with their events; the samples and
+//                           your own uploads' Titles, an admin sees all (needs `titles`)
 // With `auth` given (always, outside tests) everything except /health, GET /settings and the login route needs a session.
 // It runs ffmpeg on whatever it is sent, so it only answers to localhost and to the dev server's
 // origin, sends no CORS headers (a cross-site page cannot reach it) and binds to loopback.
@@ -103,7 +105,7 @@ export function ifMatchRevision(header) {
  * `history` is `{ uploads, benchmarks }` (the repos from src/db). With it, every job state change is
  * recorded, and jobs already on disk are recorded once at startup.
  */
-export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
+export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, titles, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
   // The default S3 bucket of the workflows: a string, or a function that finds it when asked (Settings, else the environment).
   const bucketNow = async () => (typeof s3Bucket === 'function' ? await s3Bucket() : s3Bucket) || null
@@ -249,6 +251,17 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     const m = /^\/uploads\/([0-9a-f]{8})$/.exec(path)
     const upload = m && (await history.uploads.get(user, m[1]))
     return upload ? json(res, 200, upload) : json(res, 404, { error: 'not found' })
+  }
+
+  async function handleTitles(req, res, path, user) {
+    if (!titles) return json(res, 404, { error: 'not found' })
+    if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
+    const viewer = user ?? { role: 'admin' }
+    if (path === '/titles') return json(res, 200, { titles: await titles.list(viewer) })
+    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})$/.exec(path)
+    const title = m && (await titles.get(viewer, m[1]))
+    // Someone else's Title is reported as missing, as for jobs.
+    return title ? json(res, 200, title) : json(res, 404, { error: 'not found' })
   }
 
   async function handleBenchmarks(req, res, path, url, user) {
@@ -397,6 +410,7 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
       if (path === '/workflows' || path.startsWith('/workflows/') || path === '/runs' || path.startsWith('/runs/')) return await handleWorkflows(req, res, path, url, user)
       if (path === '/benchmarks' || path.startsWith('/benchmarks/')) return await handleBenchmarks(req, res, path, url, user)
       if (req.method === 'POST' && path === '/uploads') return await handleUpload(req, res, user)
+      if (path === '/titles' || path.startsWith('/titles/')) return await handleTitles(req, res, path, user)
       // The answer to a job that is waiting at a gate (confirm or decline). Only someone who can see the job can answer it, and
       // someone else's job is reported as missing, as everywhere else.
       const gate = /^\/jobs\/([0-9a-f]{8})\/(confirm|decline)$/.exec(path)
