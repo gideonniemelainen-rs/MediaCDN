@@ -22,6 +22,7 @@ import { createSessions } from '../src/db/sessions.mjs'
 import { createUsers, seedAdmin } from '../src/db/users.mjs'
 import { DEFAULT_ORIGINS, createPipelineServer } from '../src/server.mjs'
 import { createUploadPipeline } from '../src/steps.mjs'
+import { createRunReports } from '../src/run-reports.mjs'
 import { createTitles } from '../src/titles.mjs'
 import { createWorkflows } from '../src/workflows/index.mjs'
 
@@ -55,14 +56,16 @@ await sessions.purgeExpired()
 
 const auth = { users, sessions, dbStatus: () => checkDb(pool) }
 // Jobs from before accounts existed have no owner; they belong to admin.
+const runsRepo = createRuns(pool)
+const reports = createRunReports({ work: opts.work, repo: runsRepo })
 const history = {
   benchmarks: createBenchmarks(pool),
   uploads: createUploads(pool, { fallbackUserId: async () => (await users.findByName('admin'))?.id ?? null }),
-  runs: createRuns(pool),
+  runs: reports.recording(runsRepo),
 }
 const settings = createSettings(pool)
 const upload = createUploadPipeline({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging, getPublishing: async () => (await settings.all()).overrides.publishing, s3: { bucket: process.env.S3_BUCKET } })
-const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: async () => (await upload.context({})).s3Bucket, getImage: async () => (await upload.context({})).packaging.image }), titles: createTitles({ origin: opts.origin, records: createTitleRecords(pool) }), auth, history, settings, workflows: createWorkflows(), s3Bucket: async () => (await upload.context({})).s3Bucket, allowedOrigins })
+const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: async () => (await upload.context({})).s3Bucket, getImage: async () => (await upload.context({})).packaging.image }), titles: createTitles({ origin: opts.origin, records: createTitleRecords(pool), reports }), auth, history, settings, workflows: createWorkflows(), s3Bucket: async () => (await upload.context({})).s3Bucket, allowedOrigins })
 
 server.listen(opts.port, '127.0.0.1', () => {
   console.log(`pipeline on http://127.0.0.1:${opts.port}/api/pipeline  (work ${opts.work}, origin ${opts.origin})`)

@@ -121,4 +121,57 @@ describe('Titles', () => {
     const t = createTitles({ origin: join(origin, 'missing'), records })
     assert.deepEqual((await t.list(admin)).map((x) => x.id).sort(), ['mine', 's3only', 'theirs', 'bbb'].sort())
   })
+
+  describe('analysis', () => {
+    const snapshots = {
+      a0000001: {
+        meta: { bytes: 1000 },
+        stages: [
+          { id: 'validate', label: 'Validate', status: 'success', startedAt: 100, endedAt: 150, summary: 'ok', result: { warnings: ['vfr'] } },
+          { id: 'ladder', label: 'Ladder', status: 'success', startedAt: 150, endedAt: 450, summary: '4 rungs', result: { fixed: false, class: 'film', rungs: [{ height: 360 }], reason: undefined } },
+          { id: 'publish', label: 'Publish', status: 'running', startedAt: 450, endedAt: null },
+        ],
+      },
+    }
+    const withReports = (got = {}) => createTitles({
+      origin,
+      records: { ...records, uploadSnapshot: async (id) => snapshots[id] },
+      reports: { get: async (runId) => got[runId] ?? null },
+    })
+
+    test('an upload\'s time goes to its stages, with what the ladder and validation decided', async () => {
+      const a = await withReports().analysis(alice, 'mine')
+      assert.equal(a.uploads.length, 1)
+      const u = a.uploads[0]
+      assert.deepEqual(u.stages.map((s) => [s.id, s.durationMs]), [['validate', 50], ['ladder', 300], ['publish', null]])
+      assert.deepEqual(u.ladder, { fixed: false, reason: null, class: 'film', rungs: [{ height: 360 }] })
+      assert.deepEqual(u.warnings, ['vfr'])
+      assert.deepEqual(u.options, { packager: 'shaka', publishToS3: true })
+      assert.equal(u.bytes, 1000)
+    })
+
+    test('a stored benchmark report is attached to the run that made it, and a run without one is left out', async () => {
+      const report = { results: { local: {} } }
+      const a = await withReports({ r0000001: { schemaVersion: 1, report } }).analysis(admin, 'bbb')
+      assert.deepEqual(a.benchmarks.map((b) => [b.runId, b.schemaVersion, b.report]), [['r0000001', 1, report]])
+      assert.deepEqual((await withReports().analysis(admin, 'bbb')).benchmarks, [])
+    })
+
+    test('the browser benchmark\'s quadrants are the Title\'s, by stream, with the user\'s own only', async () => {
+      const a = await withReports().analysis(alice, 'mine')
+      assert.deepEqual(a.sessions.map((s) => [s.runId, s.delivery]), [['run-1', 'local'], ['run-1', 's3']])
+      assert.ok(a.sessions.every((s) => !('userId' in s)))
+      assert.deepEqual((await withReports().analysis(admin, 'bbb')).sessions, [], 'a stream of another title is not attributed')
+    })
+
+    test('a Title the user may not see has no analysis', async () => {
+      assert.equal(await withReports().analysis(alice, 'theirs'), undefined)
+      assert.equal(await withReports().analysis(alice, 'nope'), undefined)
+    })
+
+    test('an upload whose snapshot is gone is left out, not an error', async () => {
+      const t = createTitles({ origin, records: { ...records, uploadSnapshot: async () => undefined } })
+      assert.deepEqual((await t.analysis(alice, 'mine')).uploads, [])
+    })
+  })
 })

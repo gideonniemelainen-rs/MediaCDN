@@ -15,7 +15,7 @@
 //   GET  /runs, /runs/:id, /runs/:id/events, /runs/:id/files/:name.json   run history, one run, its live events, what it produced
 //   POST /benchmarks        save a benchmark run; GET /benchmarks, /benchmarks/:id,
 //                           /benchmarks/:id/artifacts/:kind; DELETE /benchmarks/:id (all yours; admin: all)
-//   GET  /titles, /titles/:id   the Titles (derived from folders, uploads, runs and benchmarks) with their events; the samples and
+//   GET  /titles, /titles/:id, /titles/:id/analysis   the Titles (derived from folders, uploads, runs and benchmarks) with their events; the samples and
 //                           your own uploads' Titles, an admin sees all (needs `titles`)
 // With `auth` given (always, outside tests) everything except /health, GET /settings and the login route needs a session.
 // It runs ffmpeg on whatever it is sent, so it only answers to localhost and to the dev server's
@@ -258,8 +258,8 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
     const viewer = user ?? { role: 'admin' }
     if (path === '/titles') return json(res, 200, { titles: await titles.list(viewer) })
-    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})$/.exec(path)
-    const title = m && (await titles.get(viewer, m[1]))
+    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})(\/analysis)?$/.exec(path)
+    const title = m && (await (m[2] ? titles.analysis(viewer, m[1]) : titles.get(viewer, m[1])))
     // Someone else's Title is reported as missing, as for jobs.
     return title ? json(res, 200, title) : json(res, 404, { error: 'not found' })
   }

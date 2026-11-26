@@ -1,8 +1,9 @@
 // Titles, derived. A Title has no record of its own: it is an id that names origin/<id>/, an upload's output, the parameters of a
 // workflow run, and the stream a benchmark played. This module joins those into one view and decides who may see which.
 //
-// Interface: `createTitles({ origin, records })`, then `list(user)` and `get(user, id)`; and `titleOfStream`.
-// `records` is `{ uploads(), workflowRuns(), benchmarkSessions() }` (db/title-records.mjs, or a stub). It never calls AWS: where a
+// Interface: `createTitles({ origin, records, reports })`, then `list(user)`, `get(user, id)` and `analysis(user, id)`; and `titleOfStream`.
+// `records` is `{ uploads(), workflowRuns(), benchmarkSessions(), uploadSnapshot(id) }` (db/title-records.mjs, or a stub);
+// `reports` is `{ get(runId) }` (run-reports.mjs). It never calls AWS: where a
 // Title is in S3 is what a successful upload to S3 (the upload's own stages or the workflow) recorded, nothing is listed live.
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -44,7 +45,28 @@ async function localTitles(origin) {
 const titleOfRun = (run) => run.params?.slug ?? run.params?.id ?? null
 const newest = (events) => events.reduce((m, e) => Math.max(m, e.at ?? 0), 0) || null
 
-export function createTitles({ origin, records }) {
+/** How many uploads and benchmark runs an analysis reads: the latest, since each needs a snapshot or a report. */
+const ANALYSED = 20
+
+/** One upload's performance, from its job snapshot: where the time went, and what the stages decided. */
+function uploadAnalysis(event, job) {
+  const stages = job.stages.map((s) => ({
+    id: s.id, label: s.label, status: s.status, summary: s.summary ?? null,
+    durationMs: s.startedAt && s.endedAt ? s.endedAt - s.startedAt : null,
+  }))
+  const result = (id) => job.stages.find((s) => s.id === id)?.result
+  const ladder = result('ladder')
+  const validate = result('validate')
+  return {
+    id: event.id, at: event.at, status: event.status, durationMs: event.durationMs, owner: event.owner, name: event.name,
+    options: event.options, bytes: job.meta?.bytes ?? null,
+    stages,
+    ladder: ladder ? { fixed: ladder.fixed ?? null, reason: ladder.reason ?? null, class: ladder.class ?? null, rungs: ladder.rungs ?? [] } : null,
+    warnings: validate?.warnings ?? [],
+  }
+}
+
+export function createTitles({ origin, records, reports }) {
   /** Every Title any record or folder mentions, with all its events, before anyone's visibility is applied. */
   async function gather() {
     const [local, uploads, runs, sessions] = await Promise.all([localTitles(origin), records.uploads(), records.workflowRuns(), records.benchmarkSessions()])
@@ -118,6 +140,32 @@ export function createTitles({ origin, records }) {
       const t = (await gather()).get(id)
       if (!t || !visible(user, t)) return undefined
       return { ...summary(user, t), events: scoped(user, t).map(({ userId: _id, ...e }) => e) }
+    },
+
+    /**
+     * What the charts need for a Title: its uploads' stage timings and decisions, its benchmark reports, and the browser
+     * benchmark's per-quadrant figures. Only what `user` may see. Undefined when the Title is not visible to them.
+     */
+    async analysis(user, id) {
+      const all = await gather()
+      const t = all.get(id)
+      if (!t || !visible(user, t)) return undefined
+      const events = scoped(user, t)
+      const uploads = []
+      for (const e of events.filter((x) => x.type === 'upload').slice(0, ANALYSED)) {
+        const job = await records.uploadSnapshot(e.id)
+        if (job) uploads.push(uploadAnalysis(e, job))
+      }
+      const benchmarks = []
+      for (const e of events.filter((x) => x.type === 'run' && x.workflow === 'bench' && !x.dryRun && x.status === 'success').slice(0, ANALYSED)) {
+        const kept = reports && (await reports.get(e.id))
+        if (kept) benchmarks.push({ runId: e.id, at: e.at, owner: e.owner, schemaVersion: kept.schemaVersion, report: kept.report })
+      }
+      const known = new Set(all.keys())
+      const sessions = (await records.benchmarkSessions())
+        .filter((s) => titleOfStream(s.streamId, known) === id && (user.role === 'admin' || s.userId === user.id))
+        .map(({ userId: _u, ...s }) => s)
+      return { id, uploads, benchmarks, sessions }
     },
   }
 }

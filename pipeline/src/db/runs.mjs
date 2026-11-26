@@ -4,6 +4,7 @@ import { publicRun } from '../runs.mjs'
 import { errorCodeOf, parseCursor } from './uploads.mjs'
 
 const MAX_PAGE = 100
+export const REPORT_KIND = 'bench-report'
 
 const ms = (d) => (d ? d.getTime() : null)
 const toRow = (r) => ({
@@ -72,6 +73,32 @@ export function createRuns(pool) {
         params,
       )
       return rows[0] ? { ...toRow(rows[0]), job: rows[0].snapshot } : undefined
+    },
+
+    /** Keeps a benchmark run's report, replacing an earlier copy. The report is what the run's `report` stage wrote. */
+    async saveReport(runId, report) {
+      const text = JSON.stringify(report)
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query(`DELETE FROM artifacts WHERE owner_kind = 'workflow_run' AND owner_id = $1 AND kind = $2`, [runId, REPORT_KIND])
+        await client.query(
+          `INSERT INTO artifacts (owner_kind, owner_id, kind, schema_version, json, bytes) VALUES ('workflow_run', $1, $2, 1, $3, $4)`,
+          [runId, REPORT_KIND, text, Buffer.byteLength(text)],
+        )
+        await client.query('COMMIT')
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => {})
+        throw e
+      } finally {
+        client.release()
+      }
+    },
+
+    /** The kept report of a run, `{ schemaVersion, report }`, or undefined when none is kept. */
+    async getReport(runId) {
+      const { rows } = await pool.query(`SELECT schema_version, json FROM artifacts WHERE owner_kind = 'workflow_run' AND owner_id = $1 AND kind = $2`, [runId, REPORT_KIND])
+      return rows[0] && { schemaVersion: rows[0].schema_version, report: rows[0].json }
     },
   }
 }

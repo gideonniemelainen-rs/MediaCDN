@@ -40,8 +40,11 @@ describe('title records from the database', { skip: !db && SKIP }, () => {
     assert.deepEqual((await records.workflowRuns()).map((r) => [r.workflow, r.params, r.owner]), [['bench', { slug: 'clip' }, 'admin-titles']])
     assert.deepEqual((await records.benchmarkSessions()).map((s) => [s.streamId, s.delivery, s.owner]), [['clip-hls', 'local', 'alice-titles']])
 
+    assert.equal((await records.uploadSnapshot('aaaa0001')).stages.find((s) => s.id === 's3-upload').status, 'success')
+    assert.equal(await records.uploadSnapshot('ffffffff'), undefined)
+
     // And through the real module: the user sees their own events, the admin all of them.
-    const titles = createTitles({ origin: '/nonexistent', records })
+    const titles = createTitles({ origin: '/nonexistent', records, reports: { get: async () => null } })
     const mine = await titles.get(alice, 'clip')
     assert.deepEqual(mine.events.map((e) => e.type), ['benchmark', 'upload'])
     assert.deepEqual((await titles.get(admin, 'clip')).events.map((e) => e.type), ['benchmark', 'run', 'upload'])

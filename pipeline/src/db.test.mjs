@@ -15,7 +15,7 @@ describe('database', { skip: !db && SKIP }, () => {
 
   test('migrations are recorded, and running them again changes nothing', async () => {
     const { rows } = await db.pool.query('SELECT version FROM schema_migrations')
-    assert.deepEqual(rows.map((r) => r.version), ['001', '002', '003'])
+    assert.deepEqual(rows.map((r) => r.version), ['001', '002', '003', '004'])
     assert.deepEqual(await migrate(db.pool), [])
   })
 
@@ -23,7 +23,7 @@ describe('database', { skip: !db && SKIP }, () => {
     const fresh = await openTestDb({ migrated: false })
     try {
       const results = await Promise.all([migrate(fresh.pool), migrate(fresh.pool), migrate(fresh.pool)])
-      assert.deepEqual(results.flat().sort(), ['001', '002', '003'], 'each migration applied exactly once')
+      assert.deepEqual(results.flat().sort(), ['001', '002', '003', '004'], 'each migration applied exactly once')
     } finally {
       await fresh.close()
     }

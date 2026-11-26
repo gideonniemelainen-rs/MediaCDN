@@ -50,7 +50,7 @@ describe('GET /titles', { skip: !db && SKIP }, () => {
     await uploads.upsert(newJob({ id: 'aaaa0002', meta: { name: 'theirs.mov', userId: sam.id, outputId: 'theirs' }, now: 1_000_000, stages }))
 
     const auth = { users, sessions: createSessions(db.pool), limiter: createRateLimiter({ limit: 50 }), dbStatus: async () => null }
-    const base = await listen({ work: join(root, 'work'), origin, auth, titles: createTitles({ origin, records: createTitleRecords(db.pool) }) })
+    const base = await listen({ work: join(root, 'work'), origin, auth, titles: createTitles({ origin, records: createTitleRecords(db.pool), reports: { get: async () => null } }) })
     const login = async (username, password) => {
       const res = await fetch(`${base}/auth/login`, { method: 'POST', body: JSON.stringify({ username, password }) })
       return { Cookie: `sid=${/sid=([^;]+)/.exec(res.headers.get('set-cookie'))[1]}` }
@@ -66,6 +66,11 @@ describe('GET /titles', { skip: !db && SKIP }, () => {
     const one = await fetch(`${base}/titles/mine`, { headers: asPat })
     assert.equal(one.status, 200)
     assert.equal((await one.json()).events[0].id, 'aaaa0001')
+    const analysis = await fetch(`${base}/titles/mine/analysis`, { headers: asPat })
+    assert.equal(analysis.status, 200)
+    const body = await analysis.json()
+    assert.deepEqual([body.id, body.uploads.map((u) => u.id), body.benchmarks, body.sessions], ['mine', ['aaaa0001'], [], []])
+    assert.equal((await fetch(`${base}/titles/theirs/analysis`, { headers: asPat })).status, 404)
     assert.equal((await fetch(`${base}/titles/theirs`, { headers: asPat })).status, 404, "another user's Title is missing, not forbidden")
     assert.equal((await fetch(`${base}/titles/Not_An_Id`, { headers: asPat })).status, 404)
     assert.equal((await fetch(`${base}/titles/mine`, { method: 'DELETE', headers: asPat })).status, 405)

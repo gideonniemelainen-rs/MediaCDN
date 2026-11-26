@@ -1,3 +1,5 @@
+import { METRICS } from '../benchmarks.mjs'
+
 // What the database knows that names a Title, as plain rows for `titles.mjs` to join. Not scoped to a user: who may see what is
 // the Titles module's rule, so it is one rule in one place. Newest first, capped: the list is for a person to read, not to page.
 const CAP = 2000
@@ -35,14 +37,20 @@ export function createTitleRecords(pool) {
     /** Browser benchmark quadrants: which stream each played, through which Delivery, in which run. */
     async benchmarkSessions() {
       const { rows } = await pool.query(
-        `SELECT s.run_id, r.user_id, o.username AS owner, r.started_at, s.slot, s.stream_id, s.delivery, s.startup_ms
+        `SELECT s.run_id, r.user_id, o.username AS owner, r.started_at, s.slot, s.stream_id, s.delivery, ${METRICS.map(([, col]) => `s.${col}`).join(', ')}
            FROM benchmark_sessions s JOIN benchmark_runs r ON r.id = s.run_id JOIN users o ON o.id = r.user_id
           ORDER BY r.started_at DESC, s.slot LIMIT ${CAP}`,
       )
       return rows.map((r) => ({
         runId: r.run_id, userId: r.user_id, owner: r.owner, at: ms(r.started_at), slot: r.slot, streamId: r.stream_id,
-        delivery: r.delivery, startupMs: r.startup_ms,
+        delivery: r.delivery, ...Object.fromEntries(METRICS.map(([key, col]) => [key, r[col]])),
       }))
+    },
+
+    /** An upload's job snapshot (its stages with their results), or undefined. */
+    async uploadSnapshot(id) {
+      const { rows } = await pool.query('SELECT snapshot FROM uploads WHERE id = $1', [id])
+      return rows[0]?.snapshot
     },
   }
 }
