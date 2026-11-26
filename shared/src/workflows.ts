@@ -3,7 +3,7 @@
 // Pure, so it needs no server to test. The server's behaviour for each workflow (what it spawns) lives in
 // pipeline/src/workflows/; nothing here runs anything. Parameters reuse the settings field types, so a value is checked
 // the same way wherever it enters.
-import { type FieldType, validateField } from './settings.ts'
+import { S3_BUCKET_PATTERN, type FieldType, validateField } from './settings.ts'
 import { SAFE_ID } from './title-layout.ts'
 
 export type ParamType =
@@ -72,12 +72,12 @@ export type WorkflowId = (typeof WORKFLOW_IDS)[number]
 const stage = (id: string, label: string, ...needs: string[]): StageDef => ({ id, label, needs })
 
 const slugType: ParamType = { kind: 'text', pattern: new RegExp(`^(?=.{1,64}$)${SAFE_ID.source.slice(1, -1)}$`), hint: 'a lowercase id of letters, digits and dashes (up to 64)' }
-const bucketType: ParamType = { kind: 'text', pattern: /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, hint: 'an S3 bucket name' }
+const bucketType: ParamType = { kind: 'text', pattern: S3_BUCKET_PATTERN, hint: 'an S3 bucket name' }
 const runIdType: ParamType = { kind: 'text', pattern: /^[A-Za-z0-9_-]{1,64}$/, hint: 'a run id' }
 
 const slug = (key: string, label: string, help: string, required = true): Param => ({ key, label, help, type: slugType, required })
 const slugs = (key: string, label: string, help: string): Param => ({ key, label, help, type: { kind: 'list', item: slugType, min: 0, max: 50 }, required: false })
-const bucket: Param = { key: 'bucket', label: 'S3 bucket', help: 'Defaults to S3_BUCKET in the server\'s environment. Credentials come from the host AWS profile, never from here.', type: bucketType, required: true }
+const bucket: Param = { key: 'bucket', label: 'S3 bucket', help: 'Defaults to the bucket in Settings → Publishing, else S3_BUCKET in the server\'s environment. Credentials come from the host AWS profile, never from here.', type: bucketType, required: true }
 const confirm: Param = { key: 'confirm', label: 'Dry run to confirm', help: 'The id of a successful dry run of these same parameters. Leave empty to do the dry run.', type: runIdType, required: false }
 
 export const WORKFLOWS: Readonly<Record<WorkflowId, Workflow>> = {

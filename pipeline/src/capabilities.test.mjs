@@ -91,3 +91,25 @@ test('runCommand reports a missing program, a failing one and a working one with
   assert.deepEqual([ok.code, ok.stdout.trim()], [0, 'hi'])
   assert.equal((await runCommand(process.execPath, ['-e', 'setTimeout(()=>{}, 5000)'], { timeoutMs: 100 })).timedOut, true)
 })
+
+test('the bucket can be a function, asked every time: a changed setting takes effect at once, without a new look at the machine', async () => {
+  const m = machine()
+  let bucket = 'first'
+  const c = createCapabilities({ run: m.run, bucket: async () => bucket, hostEnv: {} })
+  assert.equal((await c.probe()).s3.bucket, 'first')
+  const looked = m.calls.length
+  bucket = 'second'
+  assert.equal((await c.probe()).s3.bucket, 'second')
+  assert.equal(m.calls.length, looked, 'the machine was not looked at again')
+  bucket = null
+  const off = await c.probe()
+  assert.equal(off.s3.available, false)
+  assert.match(off.s3.reason, /Settings → Publishing, or S3_BUCKET/)
+})
+
+test('a bucket lookup that fails means no bucket, not a failed probe', async () => {
+  const c = createCapabilities({ run: machine().run, bucket: async () => { throw new Error('settings down') }, hostEnv: {} })
+  const r = await c.probe()
+  assert.equal(r.s3.available, false)
+  assert.equal(r.packagers.ffmpeg.available, true)
+})

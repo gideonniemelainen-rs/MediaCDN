@@ -105,6 +105,8 @@ export function ifMatchRevision(header) {
  */
 export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
+  // The default S3 bucket of the workflows: a string, or a function that finds it when asked (Settings, else the environment).
+  const bucketNow = async () => (typeof s3Bucket === 'function' ? await s3Bucket() : s3Bucket) || null
   // One queue for uploads and workflow runs: ffmpeg is heavy and a benchmark measures the network, so they take turns.
   const queue = createQueue()
   const manager = await createJobManager({ work, steps, handoff, handoffFor, context, now, queue, onChange: history && ((job) => history.uploads.upsert(job)) })
@@ -317,13 +319,14 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     if (path === '/workflows') {
       if (req.method !== 'GET') return wrongMethod()
       const list = WORKFLOW_IDS.map((id) => describeWorkflow(WORKFLOWS[id], Boolean(workflows[id])))
-      return json(res, 200, { workflows: list, defaults: { bucket: s3Bucket ?? null } })
+      return json(res, 200, { workflows: list, defaults: { bucket: (await bucketNow()) ?? null } })
     }
     let m = /^\/workflows\/([a-z0-9-]{1,40})\/runs$/.exec(path)
     if (m) {
       if (req.method !== 'POST') return wrongMethod()
       if (!isWorkflowId(m[1])) return notFound()
-      const checked = validateParams(m[1], await readJson(req, 16384), s3Bucket ? { bucket: s3Bucket } : {})
+      const defaultBucket = await bucketNow()
+      const checked = validateParams(m[1], await readJson(req, 16384), defaultBucket ? { bucket: defaultBucket } : {})
       if (!checked.ok) return json(res, 400, { error: 'invalid parameters', errors: checked.errors })
       try {
         const job = runs.start({ workflow: m[1], params: checked.params, userId: user?.id ?? null })

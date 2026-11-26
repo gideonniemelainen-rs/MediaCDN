@@ -46,7 +46,7 @@ Terms used in code, docs and architecture reviews. Use these names; add to this 
 
 **Settings** — config an admin can edit, stored in Postgres and served by the pipeline API (`GET /settings`, public; writes admin-only). The schema is `shared/src/settings.ts`. Boot-time values (ports, DB URL) stay in env, and no Setting holds a secret.
 
-**Group** — a set of Settings written and revisioned together: `deliveries`, `packaging`, `player`, `origin`. One row each in `app_settings`; a write checks the group's revision (`If-Match`).
+**Group** — a set of Settings written and revisioned together: `deliveries`, `packaging`, `publishing`, `player`, `origin`. One row each in `app_settings`; a write checks the group's revision (`If-Match`).
 
 **Override** — a stored value for one Setting. Only overrides are stored; each client (web, pipeline, origin) lays them over its own defaults, so an empty store changes nothing and a client keeps working on its defaults when the API is down. Deleting an override restores the default.
 

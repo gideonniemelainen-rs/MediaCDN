@@ -93,25 +93,30 @@ function packagingOf(ctx) {
  * `packager` is 'ffmpeg' (scripts/package.sh on the host, the default) or 'shaka' (Shaka Packager in the worker `image`, run
  * with docker); it defaults to PIPELINE_PACKAGER. `getPackaging()` returns the stored overrides of the `packaging` settings
  * group, laid over those defaults, so a change applies to the next job with no restart. `measure` is the complexity probe,
- * injectable for tests; `warn` hears about settings that could not be read (the defaults are used). `s3` is `{ bucket, ...createS3's
- * options }`: without a bucket the S3 stages fail with a clear error (the server refuses such an upload earlier, from its capabilities).
+ * injectable for tests; `warn` hears about settings that could not be read (the defaults are used). `getPublishing()` is the stored
+ * overrides of the `publishing` settings group; `s3` is `{ bucket, ...createS3's options }` where `bucket` is the default the setting
+ * overrides (S3_BUCKET). With no bucket the S3 stages fail with a clear error (the server refuses such an upload earlier, from its capabilities).
  */
-export function createUploadPipeline({ profile, work, origin, packageScript, packager = process.env.PIPELINE_PACKAGER, image = process.env.PIPELINE_IMAGE, getPackaging = async () => ({}), measure, s3, warn = (m) => console.warn(m) }) {
+export function createUploadPipeline({ profile, work, origin, packageScript, packager = process.env.PIPELINE_PACKAGER, image = process.env.PIPELINE_IMAGE, getPackaging = async () => ({}), getPublishing = async () => ({}), measure, s3 = {}, warn = (m) => console.warn(m) }) {
   const defaults = { packager: packagerKind(packager), image: image || DEFAULT_IMAGE, ladderCrf: LADDER_CRF }
   return {
-    steps: createSteps({ profile, work, origin, packageScript, measure, s3: s3?.bucket ? { bucket: s3.bucket, publisher: createS3(s3) } : undefined }),
+    steps: createSteps({ profile, work, origin, packageScript, measure, s3: createS3(s3) }),
     handoff: UPLOAD_HANDOFF,
     handoffFor: uploadHandoff,
     async context(meta) {
       let overrides = {}
+      let publishing = {}
       try {
         overrides = (await getPackaging()) ?? {}
+        publishing = (await getPublishing()) ?? {}
       } catch (e) {
-        warn(`packaging settings unavailable (${e.message}); using the defaults`)
+        warn(`settings unavailable (${e.message}); using the defaults`)
       }
       const packaging = resolve('packaging', defaults, overrides)
+      // The bucket: the setting if there is one, else the server's environment; none means S3 is off.
+      const s3Bucket = resolve('publishing', { s3Bucket: s3.bucket ?? '' }, publishing).s3Bucket || null
       // The upload's own choice of packager wins over the setting; `default` means the setting.
-      return { packaging: meta?.options ? { ...packaging, packager: effectivePackager(meta.options, packaging.packager) } : packaging }
+      return { packaging: meta?.options ? { ...packaging, packager: effectivePackager(meta.options, packaging.packager) } : packaging, s3Bucket }
     },
   }
 }
@@ -121,10 +126,11 @@ export function createUploadPipeline({ profile, work, origin, packageScript, pac
  * (UPLOAD_HANDOFF); it reads what earlier stages handed on from `ctx.in` and the job's packaging settings from `ctx.packaging`.
  * `measure` is the complexity probe, injectable for tests.
  */
-export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCRIPT, measure = measureComplexity, s3 }) {
-  const needS3 = () => {
-    if (!s3) throw new StageError('E_S3_NOT_CONFIGURED', 'S3 publishing is not set up on this server (set S3_BUCKET)')
-    return s3
+export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCRIPT, measure = measureComplexity, s3 = createS3() }) {
+  // The bucket is the job's (Settings → Publishing, else S3_BUCKET), resolved when it started and set on its context.
+  const needS3 = (ctx) => {
+    if (!ctx.s3Bucket) throw new StageError('E_S3_NOT_CONFIGURED', 'S3 publishing is not set up on this server (set a bucket in Settings → Publishing, or S3_BUCKET)')
+    return { bucket: ctx.s3Bucket, publisher: s3 }
   }
   const staging = (ctx) => join(origin, `.tmp-${ctx.meta.uploadId}`)
 
@@ -301,7 +307,7 @@ export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCR
     // The three stages an upload gets when it asks for S3. The review only looks and then waits for a Confirm (a gate); the
     // upload and the index run only after one. They share s3.mjs with the S3 workflows.
     async 's3-review'(ctx, h) {
-      const { bucket, publisher } = needS3()
+      const { bucket, publisher } = needS3(ctx)
       const r = await publisher.review(ctx.meta.outputId, bucket, h)
       const replacing = r.exists ? ' It is already in the bucket: files that differ will be replaced.' : ''
       return {
@@ -312,13 +318,13 @@ export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCR
     },
 
     async 's3-upload'(ctx, h) {
-      const { bucket, publisher } = needS3()
+      const { bucket, publisher } = needS3(ctx)
       const r = await publisher.upload(ctx.meta.outputId, bucket, h)
       return { summary: `uploaded ${r.files} files to ${r.destination}`, result: { files: r.files, destination: r.destination } }
     },
 
-    async 's3-index'(_ctx, h) {
-      const { bucket, publisher } = needS3()
+    async 's3-index'(ctx, h) {
+      const { bucket, publisher } = needS3(ctx)
       const r = await publisher.index(bucket, h, { go: true })
       return { summary: r.last, result: { titles: r.titles } }
     },

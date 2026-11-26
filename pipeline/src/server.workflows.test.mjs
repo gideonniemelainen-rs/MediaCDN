@@ -204,6 +204,20 @@ describe('workflow API', { skip: !db && SKIP }, () => {
     assert.equal((await t.runs.list()).filter((r) => !r.dryRun).length, 1, 'exactly one real run')
   })
 
+  test('the default bucket can be a function, asked each time, so a change in Settings reaches the next run', async () => {
+    let bucket = 'first-bucket'
+    const t = await start({ s3Bucket: async () => bucket })
+    assert.equal((await (await t.call('GET', '/workflows')).json()).defaults.bucket, 'first-bucket')
+    const a = await (await t.post('upload-s3', { slug: 'bbb' })).json()
+    assert.equal(a.meta.params.bucket, 'first-bucket')
+    bucket = 'second-bucket'
+    assert.equal((await (await t.call('GET', '/workflows')).json()).defaults.bucket, 'second-bucket')
+    assert.equal((await (await t.post('upload-s3', { slug: 'sintel' })).json()).meta.params.bucket, 'second-bucket')
+    bucket = null
+    assert.equal((await t.post('upload-s3', { slug: 'x1' })).status, 400, 'no bucket and none given')
+    await t.settle()
+  })
+
   test('without a default bucket, the bucket is required', async () => {
     const t = await start()
     const r = await t.post('upload-s3', { slug: 'bbb' })

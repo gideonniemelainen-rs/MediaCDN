@@ -10,7 +10,7 @@ const field = (group: Parameters<typeof fieldOf>[0], key: string) => {
 }
 
 test('there are four groups, and every field key is unique within its group', () => {
-  assert.deepEqual(GROUP_NAMES, ['deliveries', 'packaging', 'player', 'origin'])
+  assert.deepEqual(GROUP_NAMES, ['deliveries', 'packaging', 'publishing', 'player', 'origin'])
   for (const g of GROUP_NAMES) {
     const keys = GROUPS[g].fields.map((f) => f.key)
     assert.equal(new Set(keys).size, keys.length, g)
@@ -123,4 +123,14 @@ test('parseSettings keeps per-group revisions that are whole numbers for known g
   const doc = parseSettings({ revision: 9, overrides: {}, revisions: { player: 4, origin: 9, retired: 2, packaging: -1, deliveries: 1.5, extra: 'x' } })
   assert.deepEqual(doc.revisions, { player: 4, origin: 9 })
   assert.deepEqual(parseSettings({ revision: 1, overrides: {}, revisions: [] }).revisions, {})
+})
+
+test('the S3 bucket setting takes a bucket name and nothing that is not one', () => {
+  const f = fieldOf('publishing', 's3Bucket')!
+  for (const ok of ['my-bucket', 'a.b-c', 'abc', 'x'.repeat(63)]) assert.deepEqual(validateField(f, ok), { ok: true, value: ok })
+  assert.deepEqual(validateField(f, '  my-bucket  '), { ok: true, value: 'my-bucket' })
+  for (const bad of ['', 'ab', 'UPPER', '-lead', 'trail-', 'has space', 'a_b', 's3://bucket', 'x'.repeat(64), 'a/b', 3, null]) assert.equal(validateField(f, bad).ok, false, String(bad))
+  assert.equal(resolve('publishing', { s3Bucket: 'from-env' }, { s3Bucket: 'from-settings' }).s3Bucket, 'from-settings')
+  assert.equal(resolve('publishing', { s3Bucket: 'from-env' }, {}).s3Bucket, 'from-env')
+  assert.equal(resolve('publishing', { s3Bucket: 'from-env' }, { s3Bucket: 'Bad Name' }).s3Bucket, 'from-env', 'an invalid stored value falls back')
 })

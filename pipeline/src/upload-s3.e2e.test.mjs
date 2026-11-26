@@ -37,13 +37,13 @@ after(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-async function start(awsEnv = {}) {
+async function start(awsEnv = {}, extra = {}) {
   const dir = await mkdtemp(join(root, 'run-'))
   const aws = installFakeAws(dir)
   const s3r = s3Root(dir)
   const origin = join(s3r, 'origin') // the S3 scripts read the Title from <root>/origin/<id>
   const work = join(dir, 'work')
-  const up = createUploadPipeline({ profile, work, origin, s3: { bucket: 'my-bucket', root: s3r, env: { ...aws.env, ...awsEnv }, hostEnv: { HOME: '/home/someone' } } })
+  const up = createUploadPipeline({ profile, work, origin, s3: { bucket: 'my-bucket', root: s3r, env: { ...aws.env, ...awsEnv }, hostEnv: { HOME: '/home/someone' } }, ...extra })
   const found = { packagers: { ffmpeg: { available: true }, shaka: { available: true } }, s3: { available: true, bucket: 'my-bucket' } }
   const s = await createPipelineServer({ work, origin, profile, ...up, capabilities: { probe: async () => found } })
   servers.push(s)
@@ -138,4 +138,16 @@ test('a server with no bucket fails the S3 stage with a clear reason instead of 
   assert.equal(job.status, 'failed')
   assert.equal(stage(job, 's3-review').result.code, 'E_S3_NOT_CONFIGURED')
   assert.equal(stage(job, 'publish').status, 'success', 'the local publish stands')
+})
+
+test('the bucket in Settings → Publishing is the one an upload is published to, over the environment\'s', { skip }, async () => {
+  const t = await start({}, { getPublishing: async () => ({ s3Bucket: 'settings-bucket' }) })
+  const id = await t.upload('clean.mp4', { packager: 'ffmpeg', publishToS3: true })
+  const job = await t.job(id)
+  assert.equal(stage(job, 's3-review').result.bucket, 'settings-bucket')
+  assert.equal(stage(job, 's3-review').result.destination, 's3://settings-bucket/media/ugc-clean/')
+  assert.equal((await t.answer(id, 'confirm')).status, 200)
+  await t.job(id)
+  assert.ok(writes(t.aws.calls()).some((c) => c.args.includes('s3://settings-bucket/media/index.json')))
+  assert.ok(!t.aws.calls().some((c) => c.args.some((a) => String(a).includes('my-bucket'))), 'the environment\'s bucket was not used')
 })

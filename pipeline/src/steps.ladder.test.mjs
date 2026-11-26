@@ -106,3 +106,18 @@ test('the pipeline hands over its steps with the tables that hold them', () => {
   assert.deepEqual(Object.keys(p.steps).sort(), ['ladder', 'normalise', 'package', 'probe', 'publish', 's3-index', 's3-review', 's3-upload', 'validate', 'verify'])
   assert.equal(typeof p.handoffFor, 'function')
 })
+
+test('the S3 bucket is the Publishing setting if there is one, else the environment\'s, else none', async () => {
+  assert.equal((await pipeline({ s3: { bucket: 'from-env' } }).context({})).s3Bucket, 'from-env')
+  assert.equal((await pipeline({ s3: { bucket: 'from-env' }, getPublishing: async () => ({ s3Bucket: 'from-settings' }) }).context({})).s3Bucket, 'from-settings')
+  assert.equal((await pipeline({ getPublishing: async () => ({ s3Bucket: 'only-settings' }) }).context({})).s3Bucket, 'only-settings')
+  assert.equal((await pipeline({}).context({})).s3Bucket, null)
+  assert.equal((await pipeline({ s3: { bucket: 'from-env' }, getPublishing: async () => ({ s3Bucket: 'Not A Bucket' }) }).context({})).s3Bucket, 'from-env', 'an invalid stored value falls back')
+})
+
+test('a settings store that cannot be read means the defaults for the bucket too, with a warning', async () => {
+  const warnings = []
+  const c = await pipeline({ s3: { bucket: 'from-env' }, getPublishing: async () => { throw new Error('db down') }, warn: (m) => warnings.push(m) }).context({})
+  assert.equal(c.s3Bucket, 'from-env')
+  assert.match(warnings[0], /db down/)
+})

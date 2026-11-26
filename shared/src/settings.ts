@@ -7,10 +7,13 @@
 // Settings never hold secrets: credentials come from the host (the AWS profile) and are never stored.
 import { BASED_DELIVERIES, DELIVERIES, DELIVERY, TRANSPORTS } from './deliveries.ts'
 
+/** An S3 bucket name: what is in the settings and what the S3 workflows accept. */
+export const S3_BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/
+
 /** The packagers an upload can use (scripts/package.sh, or Shaka Packager in the worker image). */
 export const PACKAGERS = ['ffmpeg', 'shaka'] as const
 
-export type GroupName = 'deliveries' | 'packaging' | 'player' | 'origin'
+export type GroupName = 'deliveries' | 'packaging' | 'publishing' | 'player' | 'origin'
 export type Value = boolean | string | number
 /** One group's fields by key: an override, a default, or the effective result of merging them. */
 export type Values = Record<string, Value>
@@ -60,6 +63,17 @@ export const GROUPS: Readonly<Record<GroupName, Group>> = {
         type: { kind: 'text', pattern: /^[a-z0-9][a-z0-9._/:@-]{0,199}$/, hint: 'a Docker image reference such as mediacdn-pipeline:dev' },
       },
       { key: 'ladderCrf', label: 'Ladder constant quality (CRF)', help: 'Lower is better quality and larger files. Used by the content-aware ladder.', type: { kind: 'int', min: 10, max: 35 } },
+    ],
+  },
+  publishing: {
+    label: 'Publishing',
+    fields: [
+      {
+        key: 's3Bucket',
+        label: 'S3 bucket',
+        help: 'Where an upload can be published to, and the default of the S3 workflows. Blank uses S3_BUCKET from the server\'s environment or .env.local. It is a name, not a secret: the AWS credentials come from the host profile.',
+        type: { kind: 'text', pattern: S3_BUCKET_PATTERN, hint: 'an S3 bucket name (3 to 63 lowercase letters, digits, dots and dashes)' },
+      },
     ],
   },
   player: {

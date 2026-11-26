@@ -155,6 +155,21 @@ describe('settings API', { skip: !db && SKIP }, () => {
     }
   })
 
+  test('the S3 bucket is a setting an admin can set and reset, and a value that is not a bucket name is refused', async () => {
+    const t = await start()
+    const set = await t.call('PUT', '/settings/publishing', { headers: t.admin, body: { s3Bucket: '  my-media-bucket ' } })
+    assert.equal(set.status, 200)
+    assert.deepEqual((await set.json()).value, { s3Bucket: 'my-media-bucket' })
+    for (const bad of ['UPPER', 's3://b', 'a', 'has space', '']) {
+      const res = await t.call('PUT', '/settings/publishing', { headers: t.admin, body: { s3Bucket: bad } })
+      assert.equal(res.status, 400, bad)
+      assert.ok('s3Bucket' in (await res.json()).errors)
+    }
+    assert.equal((await t.call('PUT', '/settings/publishing', { headers: t.bob, body: { s3Bucket: 'my-bucket' } })).status, 403)
+    assert.equal((await t.call('DELETE', '/settings/publishing/s3Bucket', { headers: t.admin })).status, 200)
+    assert.deepEqual((await (await t.call('GET', '/settings')).json()).overrides.publishing, {})
+  })
+
   test('a server started without a settings repository has no settings routes', async () => {
     const t = await start({ withSettings: false })
     assert.equal((await t.call('GET', '/settings')).status, 401, 'signed out it is like any other guarded route')

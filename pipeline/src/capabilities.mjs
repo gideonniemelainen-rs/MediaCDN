@@ -19,14 +19,15 @@ const REASON = {
   ffmpeg: 'ffmpeg or ffprobe was not found: install ffmpeg (brew install ffmpeg)',
   noDocker: 'Docker was not found: the Shaka packager runs in a container, so Docker must be installed',
   dockerDown: 'Docker did not answer: is it running?',
-  noBucket: 'no bucket is configured on the server (set S3_BUCKET)',
+  noBucket: 'no bucket is configured on the server (set one in Settings → Publishing, or S3_BUCKET)',
   noAws: 'the aws CLI was not found: install it and set up the uploader profile',
 }
 
 /**
  * @param {object} o
  * @param {() => Promise<string>} [o.getImage]  the worker image the Packaging setting names, looked up when asked
- * @param {string} [o.bucket]                   the server's S3 bucket (S3_BUCKET)
+ * @param {string | (() => Promise<string | null | undefined>)} [o.bucket]  the S3 bucket, or a function that finds it (Settings, else S3_BUCKET);
+ *   looked up on every call, not kept with the machine checks, so changing the setting takes effect at once
  * @param {Record<string, string|undefined>} [o.hostEnv]
  * @param {typeof runCommand} [o.run]
  * @param {() => number} [o.now]
@@ -35,6 +36,7 @@ export function createCapabilities({ getImage = async () => DEFAULT_IMAGE, bucke
   let cached
   let at = -Infinity
   let inflight
+  const bucketNow = async () => (typeof bucket === 'function' ? (await bucket().catch(() => null)) || null : bucket || null)
 
   const works = async (cmd) => (await run(cmd, ['-version'])).code === 0
 
@@ -52,34 +54,35 @@ export function createCapabilities({ getImage = async () => DEFAULT_IMAGE, bucke
     // Shaka encodes with ffmpeg inside the image, but the ladder measurement and the normalise stage run it on the host.
     if (shaka.available && !ffmpegOk) shaka = { available: false, reason: REASON.ffmpeg }
 
-    let s3
-    if (!bucket) s3 = { available: false, reason: REASON.noBucket, bucket: null }
-    else if ((await run('aws', ['--version'])).code !== 0) s3 = { available: false, reason: REASON.noAws, bucket }
-    else s3 = { available: true, bucket }
-    s3.profile = hostEnv.AWS_PROFILE ?? 'mediacdn-uploader'
+    const aws = (await run('aws', ['--version'])).code === 0
 
     return {
       packagers: { ffmpeg: ffmpegOk ? { available: true } : { available: false, reason: REASON.ffmpeg }, shaka },
-      s3,
+      aws,
     }
   }
 
+  // What the machine has is kept for a while; the S3 answer is made fresh from it each time, because the bucket can change.
+  const withS3 = async (machine) => {
+    const found = await bucketNow()
+    const profile = hostEnv.AWS_PROFILE ?? 'mediacdn-uploader'
+    const s3 = !found ? { available: false, reason: REASON.noBucket, bucket: null } : !machine.aws ? { available: false, reason: REASON.noAws, bucket: found } : { available: true, bucket: found }
+    return { packagers: machine.packagers, s3: { ...s3, profile } }
+  }
+
   return {
-    /** The capabilities, from the last look if it is recent. Overlapping callers share one look; a failed look is an unavailable machine, not an error. */
+    /** The capabilities, with the machine checks from the last look if it is recent. Overlapping callers share one look; a failed look is an unavailable machine, not an error. */
     async probe() {
-      if (cached && now() - at < ttlMs) return cached
+      if (cached && now() - at < ttlMs) return withS3(cached)
       inflight ??= look()
-        .catch(() => ({
-          packagers: { ffmpeg: { available: false, reason: 'could not check' }, shaka: { available: false, reason: 'could not check' } },
-          s3: { available: false, reason: 'could not check', bucket: bucket ?? null, profile: hostEnv.AWS_PROFILE ?? 'mediacdn-uploader' },
-        }))
+        .catch(() => ({ packagers: { ffmpeg: { available: false, reason: 'could not check' }, shaka: { available: false, reason: 'could not check' } }, aws: false }))
         .then((result) => {
           cached = result
           at = now()
           inflight = undefined
           return result
         })
-      return inflight
+      return withS3(await inflight)
     },
   }
 }

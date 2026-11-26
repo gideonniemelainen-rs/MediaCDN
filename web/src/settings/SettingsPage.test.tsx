@@ -17,7 +17,7 @@ describe('GroupCard', () => {
       expect(html).toContain(GROUPS[g].label)
       for (const f of GROUPS[g].fields) {
         expect(html, `${g}.${f.key}`).toContain(`for="${g}-${f.key}"`)
-        expect(html).toContain(f.help.replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+        expect(html).toContain(f.help.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;'))
       }
       expect(html).not.toContain('Overridden')
       expect(html).not.toContain('Reset')

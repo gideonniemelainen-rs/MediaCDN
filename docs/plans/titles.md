@@ -103,3 +103,7 @@ Two phases, each ending in something usable; phase B is re-planned after phase A
 5. **Access:** publishing to S3 is admin-only (the option is shown only to admins and refused by the server for anyone else); the packager choice, Shaka included, is for every signed-in user.
 6. **Titles are derived** by joining the existing records for the first cut; no `titles` table.
 7. **Retention is designed in this step**, in phase B (work item 11 below), not left as is. The rule and what "remove" covers are settled when phase B is re-planned: the Titles page shows what each Title keeps on disk (source, mezzanine, packaged files, run reports) and its size, and offers removal of what is not needed to play it (the source and mezzanine), with a Title deleted from the local origin as a separate, explicit action. Deleting from S3 is out: the uploader profile has no DeleteObject by design.
+
+## Update (2026-11-26, after phase A)
+
+8. **The S3 bucket is a Setting** (group `publishing`, field `s3Bucket`, validated as a bucket name), added at the owner's request after phase A: it overrides `S3_BUCKET` from the environment or `.env.local`, which stays as the default. The upload's stages use the bucket resolved when the job started; the capabilities and the S3 workflows' default ask each time, so a change takes effect without a restart. This supersedes step 4's decision that the bucket is not a Setting (`workflows.md`). It is a name, not a secret; credentials still come from the host profile.

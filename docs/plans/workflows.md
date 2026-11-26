@@ -108,4 +108,4 @@ The page itself is step 5; until then the API is exercised by tests and `curl`.
 1. **Confirm gate:** a dry-run id is required, as described above. The gate is in the API.
 2. **Queue:** one shared queue with uploads, so a bench run is not skewed by a concurrent encode.
 3. **Bench report:** stored per run (`workflow_runs` and `pipeline/work/runs/<id>/`); `bench/report.json` stays the CLI's output and a GUI run never writes it.
-4. **S3 bucket:** a run parameter that defaults to the server's `S3_BUCKET`; not a Setting.
+4. **S3 bucket:** a run parameter that defaults to the server's `S3_BUCKET`; not a Setting. *(Superseded 2026-11-26: the default is now Settings → Publishing, else `S3_BUCKET`; see `titles.md`.)*

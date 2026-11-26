@@ -4,7 +4,7 @@
 // usage: node pipeline/bin/serve.mjs [--port 8790] [--work dir] [--origin dir]
 // env:   (any of these can instead be set in .env.local at the repository root, which git ignores)
 //        PIPELINE_ALLOWED_ORIGINS=http://localhost:5173,...  (browser origins allowed to call it)
-//        S3_BUCKET=<bucket>  (the default bucket of the S3 workflows; the AWS profile comes from the host)
+//        S3_BUCKET=<bucket>  (the default S3 bucket; Settings → Publishing overrides it; the AWS profile comes from the host)
 //        DATABASE_URL=postgres://...  (default: the compose db; start it with docker compose -f pipeline/compose.yaml up -d db)
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -59,8 +59,8 @@ const history = {
   runs: createRuns(pool),
 }
 const settings = createSettings(pool)
-const upload = createUploadPipeline({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging, s3: { bucket: process.env.S3_BUCKET } })
-const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: process.env.S3_BUCKET, getImage: async () => (await upload.context({})).packaging.image }), auth, history, settings, workflows: createWorkflows(), s3Bucket: process.env.S3_BUCKET, allowedOrigins })
+const upload = createUploadPipeline({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging, getPublishing: async () => (await settings.all()).overrides.publishing, s3: { bucket: process.env.S3_BUCKET } })
+const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: async () => (await upload.context({})).s3Bucket, getImage: async () => (await upload.context({})).packaging.image }), auth, history, settings, workflows: createWorkflows(), s3Bucket: async () => (await upload.context({})).s3Bucket, allowedOrigins })
 
 server.listen(opts.port, '127.0.0.1', () => {
   console.log(`pipeline on http://127.0.0.1:${opts.port}/api/pipeline  (work ${opts.work}, origin ${opts.origin})`)
