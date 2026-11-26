@@ -67,7 +67,7 @@ web/src/routes.ts, NavBar, main.tsx  'settings' and 'workflows' pages
 4. **Workflows page, runs.** `workflows/` types, api, form, `useRun`, the page with the form, start and the live run view. Tests: `form.ts` (defaults, the bucket default, list parsing, "dry run still valid"), the API client, rendering.
 5. **Gated flow and guides.** Dry run, confirm, the countdown, copy buttons. Tests for the pure confirm-state logic (valid, edited, expired, spent) with fixed clocks.
 6. **History.** The paged list and opening an old run.
-7. **Open in Player.** The run page's action on a finished benchmark run navigates to `/?bench=<run id>`; the Player reads the query, and for an admin session fetches the run's `report.json`, validates it with the panel's `isReport` and shows it in the panel (an error in the panel's own error slot if it cannot). Tests: the query parsing and the loader against a fetch stub; the panel's existing file picker is unchanged.
+7. **Open in Player. Superseded 2026-11-26:** removed in step 7 (`titles-phase-b.md`); a finished benchmark run now links to its Title's page. As built: The run page's action on a finished benchmark run navigates to `/?bench=<run id>`; the Player reads the query, and for an admin session fetches the run's `report.json`, validates it with the panel's `isReport` and shows it in the panel (an error in the panel's own error slot if it cannot). Tests: the query parsing and the loader against a fetch stub; the panel's existing file picker is unchanged.
 8. **Docs and the manual check.** README (the runbook shrinks to `dev.sh` plus the two pages, as step 4 left it), `docs/architecture.md`, `CONTEXT.md` if a term appears. Gate for the whole step: `tsc -b`, `vitest run`, `vite build`, `oxlint` on touched files, and the manual pass below.
 
 ## Verification
@@ -83,7 +83,7 @@ After restarting `scripts/dev.sh`, signed in as `admin`:
 3. Open `/settings/` in two tabs, change the same group in both, Save in the second: it must show the reload banner, not overwrite.
 4. `/workflows/`: run "Smoke-test the origin" with the slug empty: the graph goes queued, running, succeeded and the log shows the checks.
 5. Run "Package a title" for a title in `media/src/` with Quick on: three stages succeed and the title still plays in the Player afterwards. Try it with an id that has no source: the first stage fails with "run Fetch sources first".
-6. "Run the delivery benchmark" with `local=http://localhost:8788`: it succeeds, the log shows the comparison, and the report file link downloads JSON.
+6. "Run the delivery benchmark" with `local=http://localhost:8788`: it succeeds, the log shows the comparison, the report file link downloads JSON, and "See it on the Title page" opens the Title with the report drawn in its Delivery analysis.
 7. "Upload a title to S3" with a real packaged slug and your bucket: the dry run lists files and writes nothing; edit the slug and Confirm turns off; run the dry run again and only Confirm if you mean to upload.
 8. Open a past run from Recent runs: the graph and form show its values. Sign in as a non-admin: Settings is read-only and Workflows refuses.
 

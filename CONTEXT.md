@@ -14,7 +14,13 @@ Terms used in code, docs and architecture reviews. Use these names; add to this 
 
 ## Packaging
 
-**Title** — one playable asset: the directory `origin/<id>/` holding HLS and DASH over shared CMAF segments. Uploads become `ugc-<name>` titles.
+**Title** — one playable asset: the directory `origin/<id>/` holding HLS and DASH over shared CMAF segments. Uploads become `ugc-<name>` titles. A Title also has a page (`/titles/?id=<id>`) and a history, both derived by joining the records that mention its id (see Title events); there is no Title record. A Title nobody uploaded is a **sample**.
+
+**Title events** — what has happened to a Title, newest first: its uploads, the workflow runs that named it, and the browser benchmarks that played it. Derived, so a removal is not one.
+
+**Kept** — what a Title holds on disk besides what plays: the uploaded file (`work/uploads/<id>/`) and the normalised intermediate (`mezzanine.mkv`). They are what **Package again** starts from. Letting go of them keeps the Title playing; removing the local Title removes the packaged files; nothing here ever touches S3. `pipeline/src/retention.mjs`.
+
+**Package again** — a new upload job on the kept file with an upload's options, replacing the same Title when it publishes. `POST /titles/:id/repackage`.
 
 **Title layout** — the file names inside a Title: `master.m3u8`, `manifest.mpd`, `media_N.m3u8`, `init-N.m4s`, `chunk-N-NNNNN.m4s` (and `live<N>-<seq>.m4s` in simulated live). Defined once in `shared/src/title-layout.ts` (names, URL builders, the title index, the playlist parser), with the name templates handed to both Packagers as `INIT_TEMPLATE`, `CHUNK_TEMPLATE`, `PLAYLIST_TEMPLATE`, `HLS_MASTER` and `DASH_MANIFEST`. Written by the Packagers, read by the origin, index builders, verify stage and web catalog. ffmpeg's DASH muxer always names the HLS playlists `media_<n>.m3u8` itself, so a real-ffmpeg test checks that name against the module.
 
