@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { IngestError, isProgressNoise, jobPaths, normaliseFile, parseProgressLine, probeFile, readJob, writeJob } from './ingest.mjs'
+import { effectivePackager } from '../../shared/src/upload-options.ts'
 import { createHandoff, HandoffError } from './handoff.mjs'
 import { PIPELINE_VERSION, jobKey } from './job.mjs'
 import { gopFrames, measureComplexity } from './complexity.mjs'
@@ -52,10 +53,11 @@ export const outputIdFor = async (origin, slug, sha) => chooseOutputId(slug, sha
 
 /**
  * What the upload stages hand to each other (see handoff.mjs): `out` of a stage, and which stage's outputs each one reads.
+ * Stages added by options (the S3 ones) declare nothing, so the same tables fit every graph (`uploadHandoff(stages)`).
  * The Upload page shows each stage's `result`; this is what the next stage needs.
  */
-export const UPLOAD_HANDOFF = createHandoff({
-  stages: STAGES,
+export const uploadHandoff = (stages) => createHandoff({
+  stages,
   outputs: {
     probe: ['info'], //                     what ffprobe found in the source
     validate: ['verdict'], //               the validation facts, warnings and errors
@@ -70,6 +72,9 @@ export const UPLOAD_HANDOFF = createHandoff({
   },
 })
 
+/** The tables for the upload graph with no options; a job with options has its own graph and `uploadHandoff(graph)`. */
+export const UPLOAD_HANDOFF = uploadHandoff(STAGES)
+
 /** Even, because the mezzanine's dimensions are (normalise rounds them down). */
 const evenHeight = (info) => Math.floor(info.video.displayHeight / 2) * 2
 
@@ -82,7 +87,7 @@ function packagingOf(ctx) {
 /**
  * The upload pipeline: its steps, the hand-off tables that hold them to what they declare, and `context(meta)`, which the job
  * manager awaits when a job starts to give it its packaging settings (so a job reads them once, and its ladder and package
- * stages agree).
+ * stages agree), with the upload's own packager choice (`meta.options`) laid over the setting.
  *
  * `packager` is 'ffmpeg' (scripts/package.sh on the host, the default) or 'shaka' (Shaka Packager in the worker `image`, run
  * with docker); it defaults to PIPELINE_PACKAGER. `getPackaging()` returns the stored overrides of the `packaging` settings
@@ -94,14 +99,17 @@ export function createUploadPipeline({ profile, work, origin, packageScript, pac
   return {
     steps: createSteps({ profile, work, origin, packageScript, measure }),
     handoff: UPLOAD_HANDOFF,
-    async context() {
+    handoffFor: uploadHandoff,
+    async context(meta) {
       let overrides = {}
       try {
         overrides = (await getPackaging()) ?? {}
       } catch (e) {
         warn(`packaging settings unavailable (${e.message}); using the defaults`)
       }
-      return { packaging: resolve('packaging', defaults, overrides) }
+      const packaging = resolve('packaging', defaults, overrides)
+      // The upload's own choice of packager wins over the setting; `default` means the setting.
+      return { packaging: meta?.options ? { ...packaging, packager: effectivePackager(meta.options, packaging.packager) } : packaging }
     },
   }
 }

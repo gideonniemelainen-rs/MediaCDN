@@ -2,7 +2,7 @@
 //   GET  /health            liveness, and whether the database answers
 //   POST /auth/login        {username, password} -> session cookie (and token); /auth/logout, /auth/password
 //   GET  /auth/me           the signed-in user
-//   POST /uploads           raw video body, X-Filename header; starts a job
+//   POST /uploads           raw video body, X-Filename header, optional X-Upload-Options (JSON); starts a job
 //   GET  /capabilities      which packagers can run here and whether S3 publishing is set up (with the reason when not)
 //   GET  /jobs, /jobs/:id   job summaries, one job snapshot (your own; an admin sees all)
 //   GET  /jobs/:id/events   server-sent events: the current snapshot, then every change
@@ -25,6 +25,7 @@ import { join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { isGroupName } from '../../shared/src/settings.ts'
+import { effectivePackager, parseUploadOptions } from '../../shared/src/upload-options.ts'
 import { WORKFLOWS, WORKFLOW_IDS, describeWorkflow, isWorkflowId, validateParams } from '../../shared/src/workflows.ts'
 import { MIN_PASSWORD, clearCookie, createRateLimiter, newToken, sessionCookie, tokenFrom, verifyPassword } from './auth.mjs'
 import { parseRun } from './benchmarks.mjs'
@@ -101,11 +102,11 @@ export function ifMatchRevision(header) {
  * `history` is `{ uploads, benchmarks }` (the repos from src/db). With it, every job state change is
  * recorded, and jobs already on disk are recorded once at startup.
  */
-export async function createPipelineServer({ work, origin, profile, steps, handoff, context, capabilities, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
+export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
   // One queue for uploads and workflow runs: ffmpeg is heavy and a benchmark measures the network, so they take turns.
   const queue = createQueue()
-  const manager = await createJobManager({ work, steps, handoff, context, now, queue, onChange: history && ((job) => history.uploads.upsert(job)) })
+  const manager = await createJobManager({ work, steps, handoff, handoffFor, context, now, queue, onChange: history && ((job) => history.uploads.upsert(job)) })
   const runs = workflows && (await createRunManager({ work, workflows, queue, now, onChange: history?.runs && ((job) => history.runs.upsert(job)) }))
   if (history) {
     for (const job of manager.all()) {
@@ -148,6 +149,20 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     if (!Number.isFinite(length) || length <= 0) return json(res, 411, { error: 'Content-Length required' })
     if (length > maxBytes) return json(res, 413, { error: `file is over the ${maxBytes} byte limit` })
 
+    // What the person chose for this upload, checked before the file is accepted: a refusal costs no upload.
+    const asked = parseUploadOptions(req.headers['x-upload-options'], { canPublishToS3: !auth || user?.role === 'admin' })
+    if (!asked.ok) return json(res, 400, { error: 'invalid upload options', errors: asked.errors })
+    const options = asked.options
+    if (capabilities) {
+      const found = await capabilities.probe()
+      const packager = effectivePackager(options, (await context?.({}))?.packaging?.packager ?? 'ffmpeg')
+      if (!found.packagers[packager]?.available) {
+        const reason = found.packagers[packager]?.reason ?? `the ${packager} packager is not available`
+        return json(res, 400, { error: `cannot use the ${packager} packager: ${reason}`, errors: { packager: reason } })
+      }
+      if (options.publishToS3 && !found.s3.available) return json(res, 400, { error: `S3 publishing is not available: ${found.s3.reason}`, errors: { publishToS3: found.s3.reason } })
+    }
+
     const name = decodeName(req.headers['x-filename'])
     const uploadId = randomBytes(4).toString('hex')
     const dir = join(uploads, uploadId)
@@ -179,7 +194,7 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     const sha256 = hash.digest('hex')
     const outputId = await outputIdFor(origin, slugify(name), sha256)
     const seconds = Math.max((endedAt - startedAt) / 1000, 0.001)
-    const meta = { uploadId, name, bytes, sha256, outputId, source: file, ...(user ? { userId: user.id } : {}) }
+    const meta = { uploadId, name, bytes, sha256, outputId, options, source: file, ...(user ? { userId: user.id } : {}) }
     manager.create({
       id: uploadId,
       meta,

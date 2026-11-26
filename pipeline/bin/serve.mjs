@@ -55,7 +55,7 @@ const history = {
 }
 const settings = createSettings(pool)
 const upload = createUploadPipeline({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging })
-const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, context: upload.context, capabilities: createCapabilities({ bucket: process.env.S3_BUCKET, getImage: async () => (await upload.context({})).packaging.image }), auth, history, settings, workflows: createWorkflows(), s3Bucket: process.env.S3_BUCKET, allowedOrigins })
+const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: process.env.S3_BUCKET, getImage: async () => (await upload.context({})).packaging.image }), auth, history, settings, workflows: createWorkflows(), s3Bucket: process.env.S3_BUCKET, allowedOrigins })
 
 server.listen(opts.port, '127.0.0.1', () => {
   console.log(`pipeline on http://127.0.0.1:${opts.port}/api/pipeline  (work ${opts.work}, origin ${opts.origin})`)

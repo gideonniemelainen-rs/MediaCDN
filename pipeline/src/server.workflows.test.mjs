@@ -165,7 +165,8 @@ describe('workflow API', { skip: !db && SKIP }, () => {
     for (const name of ['nothing.json', '..%2f..%2fjobs%2f' + run.id + '.json', '%2e%2e%2freport.json', 'report.txt', '.hidden.json', 'REPORT.json']) {
       assert.equal((await t.call('GET', `/runs/${run.id}/files/${name}`)).status, 404, name)
     }
-    for (const id of ['zzzzzzzz', '1234', '../x', run.id.toUpperCase(), '00000000']) assert.equal((await t.call('GET', `/runs/${id}`)).status, 404, id)
+    // the upper-case form only differs from the id if it has a letter in it (one id in forty is all digits)
+    for (const id of ['zzzzzzzz', '1234', '../x', ...(run.id.toUpperCase() === run.id ? [] : [run.id.toUpperCase()]), '00000000']) assert.equal((await t.call('GET', `/runs/${id}`)).status, 404, id)
   })
 
   test('the S3 gate over HTTP: no confirm is a dry run, a confirm needs a finished matching one, and it is used once', async () => {
