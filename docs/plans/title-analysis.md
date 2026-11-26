@@ -1,6 +1,6 @@
 # Step 7 (proposed): analysis per Title
 
-Status: proposed 2026-11-26, not planned or built. Raised while reviewing step 5's "Open in Player", which shows a benchmark report in the Player's panel even though the report has nothing to play. This file records the idea and what to settle before planning; it is to be grilled with the owner first (see the grilling skill), not built from this text.
+Status: superseded 2026-11-26 by `titles.md`, which folds this into a Title-centred step with upload options and S3 publishing; kept for its question list. Was: proposed, not planned or built. Raised while reviewing step 5's "Open in Player", which shows a benchmark report in the Player's panel even though the report has nothing to play. This file records the idea and what to settle before planning; it is to be grilled with the owner first (see the grilling skill), not built from this text.
 
 ## The idea (from the owner)
 

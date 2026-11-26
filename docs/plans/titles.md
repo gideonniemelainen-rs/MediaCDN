@@ -1,0 +1,104 @@
+# Step 7: Titles, with upload options, S3 publishing and analysis in the app
+
+Status: planned 2026-11-26, decisions settled (listed at the end) except the ones marked **Decide**; nothing built. Seventh step. It replaces the proposal in `title-analysis.md` (kept for its question list) and builds on steps 1-6 (`shared-ladder.md` ... `stage-handoff.md`). Terms are in `CONTEXT.md`.
+
+## Why
+
+Steps 4 and 5 turned the standalone scripts into Workflows with a page, which is useful as a diagnostic surface: a form per script, a run, a log. The owner's review of it: that is still "toy scripts with a GUI". The product flows should live in the app itself, with the choices a person actually makes shown up front:
+
+- When uploading a video, choose how it is processed *before* the pipeline runs: use the Shaka Packager (content-aware encoding) or ffmpeg's fixed ladder, and whether to upload the result to S3.
+- Once a Title exists, everything about it is in one place: where it lives (local origin, S3), how its upload performed, how its delivery benchmarks compare, and the actions on it (re-package, publish to S3, benchmark).
+
+The Workflows page stays, for what it is good at: running one task by hand and reading its log.
+
+## What exists to build on
+
+- **The Upload page has no options.** Choosing a file starts the upload at once (`UploadPage.tsx`), as a raw body with an `X-Filename` header (`handleUpload` in `server.mjs`). The graph is fixed (`STAGES`), the page draws it from `/stages` before a job exists.
+- **The packager is a global setting**, read once per job at its start (`createUploadPipeline`'s `context`, step 6). Nothing per upload.
+- **Content-aware encoding is tied to Shaka.** The ladder stage measures only on the Shaka path, because `package.sh` encodes at target rates and a constant-quality measurement would describe a different encode (comment in `steps.mjs`). So "Shaka Packager (content-aware)" is one honest choice. Shaka needs Docker and the worker image; nothing tells the page whether they are there.
+- **S3 publishing exists only as the two gated Workflows** (`upload-s3`, `rebuild-s3-index`), with the dry-run id rule (`checkConfirm` in `runs.mjs`) and the AWS profile from the host. A job has no place to wait for a person: the runner goes through the graph to the end, and the queue is one heavy job at a time.
+- **Titles are implicit.** A Title id names `origin/<id>/`, the S3 prefix and the stream ids; uploads record `output_id`, workflow runs record `slug` or `id` in their parameters, browser benchmark runs record stream ids. There is no list of Titles and no page for one.
+- **Results are kept, but not all durably.** Upload snapshots and per-stage results are in Postgres (`uploads`, `upload_stages`). A benchmark run's `report.json` is a file under `work/runs/<id>/`. The database already has an `artifacts` table with `owner_kind` limited to `benchmark_run` and `upload`, for blobs that are only rendered.
+- **Upload sources are kept** (`work/uploads/<id>/source.<ext>` is never deleted by the stages) and so are mezzanines (`work/<jobKey>/mezzanine.mkv`), so a Title made from an upload can be re-packaged without uploading again. Sample titles have their sources in `media/src/`. There is no retention policy, so the disk grows.
+- **Deliveries know their layout.** `shared/src/deliveries.ts` and the effective settings give each enabled Delivery's base URL and index prefix, so "benchmark this Title across the Deliveries" needs no typed URLs.
+
+## Decisions already made
+
+From the owner, 2026-11-26:
+1. **One Title-centred step**, not an upload-options step followed by a separate analysis step.
+2. **S3 gate inside an upload: pause after publish for a Confirm.** The job packages and publishes locally, then waits at a gate that shows what would upload (files, size, bucket, destination, whether it overwrites); Confirm continues. This needs a new "awaiting" state in the runner and keeps the dry-run-then-confirm rule chosen in step 4.
+3. **The packager default comes from Settings and can be overridden per upload**; the job records what it used.
+4. **The Workflows page stays** as the diagnostic surface.
+
+Carried from earlier steps: credentials come from the host AWS profile and are never stored; settings never hold secrets; stage `result` shapes are pinned by the golden test and do not change without updating it on purpose; one commit per work item, tests green at each.
+
+## Target shape
+
+**Upload options.** After a file is chosen, the page shows an options panel and a Start button; nothing is uploaded until Start.
+```
+shared/src/upload-options.ts   { packager: 'default' | 'ffmpeg' | 'shaka', publishToS3: boolean, bucket?: string }
+                               validateUploadOptions, effective(options, settings), uploadStages(options) -> the graph
+GET  /capabilities             { packagers: { ffmpeg: {available}, shaka: {available, reason?} },
+                                 s3: { bucket, available, reason? } }   (Docker and image present; aws CLI and a bucket configured)
+POST /uploads                  options in a header (the body is the raw file), validated before the body is accepted;
+                               stored on the job's meta, and so in its snapshot and in the history
+```
+- Shaka is offered with its reason when unavailable ("Docker not found", "worker image missing: docker build -t …"), not hidden.
+- "Upload to S3" shows the bucket it would write to (the server's default, shown, not typed by default) and why it is off when unavailable.
+- The graph a job has depends on its options: the base stages, plus `s3-review`, `s3-upload`, `s3-index` after `publish` when S3 is on. The page draws the same graph from the shared module before the job exists; the hand-off tables are built per job from its graph.
+
+**The gate.** A stage can be *awaiting*: it has done its part and needs a person. `s3-review` runs the S3 dry run (the same code as the Workflow) and returns `awaiting` with the listing as its result. The runner stops at it without failing; the job manager keeps the job's outputs in memory, frees the queue (a job waiting for a human must not block every upload and run), and resumes it when `POST /jobs/:id/confirm` arrives, queued like any other work. Declining marks the gate and what follows as skipped. Only the person who started the job (or an admin) can confirm; a confirmation is single use; a restart fails a waiting job as interrupted, as it already does for a running one. The local publish has already happened, so declining still leaves a playable local Title.
+
+**Titles.** A Titles area in the app (`/titles/`, and one page per Title):
+- the list: every Title with where it lives (local, S3), when it was made and by what (upload, or sample), and its latest benchmark;
+- one Title: its events (uploads, packaging runs, S3 publishes, benchmark runs, in order), per-location state, the analysis below, and the actions.
+- The first cut derives Titles by joining what is already recorded (see **Decide** 1) rather than adding a store.
+
+**Actions on a Title**, each a workflow run underneath with its parameters filled in, launched from the Title page instead of a form of raw fields:
+- **Publish to S3**: the same gate as above (a dry run listing, then Confirm).
+- **Benchmark**: choose among the Deliveries that serve this Title (from Settings, no typed URLs), run, and the result lands on the Title.
+- **Re-package**: with a chosen packager, from the kept source or mezzanine; replaces the local files and records an event.
+
+**Analysis**, on the Title page and replacing the interim "Open in Player" (the `?bench=` path is removed, and the Player's panel goes back to its file picker):
+- *Upload performance*: where the time went per stage, the ladder chosen and why against the fixed table, bytes per rung, validation warnings, the packager used; compared with the owner's other uploads.
+- *Delivery benchmarks*: per-round first-segment and TTFB lines per target, percentiles, throughput, cache hit ratio, the cost projection; and the same Title's runs over time. Reports are stored durably (the `artifacts` table, with `owner_kind` extended to workflow runs), not only as a file under `work/`.
+- Charts need a chart that is not seconds-on-x: the existing `LineChart` takes time series per quadrant; a per-round and a grouped-bars variant are small additions to `web/src/history/`.
+
+## Work, in order
+
+Two phases, each ending in something usable; phase B is re-decided after phase A has been used.
+
+**Phase A: upload options and S3 publishing (the owner's immediate ask)**
+1. **Options schema and graph in `shared/`.** `upload-options.ts` with validation, the effective packaging, and `uploadStages(options)`. Pure, tested like `workflows.ts`.
+2. **Capabilities.** `GET /capabilities` with probes for Docker, the worker image, the `aws` CLI and a configured bucket (cached briefly, injectable for tests); the settings schema gains nothing.
+3. **Options through the server.** The header, validated before the body; stored in `meta`; `context` merges them over the Settings default; the graph and hand-off tables built per job; `/stages` takes the options. Existing behaviour with no options is unchanged and the golden test still passes; it gains a Shaka-option case that checks shapes only when Docker is present.
+4. **The Upload page.** Choose a file, review options (defaults from Settings, availability and reasons, the S3 destination), Start; the draft graph follows the options. Pure logic tested, components by static rendering, as in step 5.
+5. **The gate in the runner and the job manager.** The *awaiting* status; suspending and resuming a job with its outputs kept in memory; releasing the queue while waiting; `confirm` and `decline` endpoints with the ownership and single-use rules; restart behaviour. Tests with stub steps, including that an upload and a run proceed while a job waits.
+6. **S3 stages in the upload.** Extract the S3 code from `workflows/index.mjs` into one module both use; `s3-review` (dry run, awaiting), `s3-upload`, `s3-index`; the gate panel on the Upload page (files, size, bucket, destination, overwrite) with Confirm and Decline. Tests with the fake `aws` from step 4, covering every refusal.
+
+**Phase B: Titles and analysis**
+7. **Titles API.** `GET /titles`, `GET /titles/:id` joining uploads, workflow runs, benchmark runs and what is on disk; reports stored as artifacts.
+8. **The Titles page and a Title page** with events and locations.
+9. **Analysis** on the Title page: upload performance, delivery benchmark charts; remove "Open in Player" and `?bench=`.
+10. **Title actions**: publish, benchmark across Deliveries, re-package.
+11. **Docs**: README (the flows, not the scripts), `docs/architecture.md`, `CONTEXT.md` (Title becomes a thing with a page; Upload options; Gate), the manual-check list.
+
+## Verification
+
+- `node --test shared/ scripts/ pipeline/ tools/` and `cd web && npx tsc -b && npx vitest run && npm run build && npx oxlint` at each item; the golden result test unchanged unless an item says otherwise.
+- Phase A manual: upload a clip with defaults (same as before); with Shaka on (needs Docker and the image) and see the ladder stage measure; with Shaka unavailable and see why; with S3 on, reach the gate, read the listing, Decline (the Title is still playable locally), then again and Confirm (only against a bucket you mean to write to).
+- The Shaka path and real S3 cannot be exercised by the automated suites without Docker and AWS; those are the owner's checks.
+
+## Risks and open questions
+
+- **A job that waits.** The gate is the first place a job outlives its queue turn and holds state in memory only. A restart loses the wait (the job fails as interrupted, the local publish stays). The in-memory outputs and the runner's re-entry are the careful part of item 5.
+- **Disk growth.** Kept sources and mezzanines make re-packaging possible and fill the disk. Retention is not designed; the Titles page is the natural place to show sizes and offer removal, but that is not in this step unless added.
+- **Who may do what.** Uploading is open to any signed-in user; Shaka runs the user's file in a container with no network, and S3 publishing writes to a shared bucket. See **Decide** 2.
+- **Joined Titles are only as good as their ids.** Stream ids carry the Title id with a `-hls`, `-dash` or `live-` decoration; a join by prefix is fragile if a Title id ever ends like one. See **Decide** 1.
+- **Size.** Eleven items; phase A is six and is the first usable result. If phase B's design changes after phase A is used, it is re-planned rather than built from this text.
+
+## Decide
+
+1. **Where do Titles come from?** Derived by joining the existing records (recommended for the first cut: nothing new to keep consistent), or a small `titles` table written when a Title first appears (cleaner joins, one more thing to keep in step with `origin/`).
+2. **Who may use Shaka and publish to S3?** Any signed-in user, or admins only (the other options stay for everyone). The recommendation is admins only for S3 publishing (a shared bucket) and any user for the packager choice, but it is the owner's call.
+3. **Retention.** Leave sources and mezzanines as they are for now (recommended), or design retention and a "remove" action as part of the Titles page.
