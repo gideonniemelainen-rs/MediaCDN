@@ -7,6 +7,9 @@
 // Settings never hold secrets: credentials come from the host (the AWS profile) and are never stored.
 import { BASED_DELIVERIES, DELIVERIES, DELIVERY, TRANSPORTS } from './deliveries.ts'
 
+/** The packagers an upload can use (scripts/package.sh, or Shaka Packager in the worker image). */
+export const PACKAGERS = ['ffmpeg', 'shaka'] as const
+
 export type GroupName = 'deliveries' | 'packaging' | 'player' | 'origin'
 export type Value = boolean | string | number
 /** One group's fields by key: an override, a default, or the effective result of merging them. */
@@ -48,7 +51,7 @@ export const GROUPS: Readonly<Record<GroupName, Group>> = {
   packaging: {
     label: 'Packaging',
     fields: [
-      { key: 'packager', label: 'Packager', help: 'ffmpeg runs on the host; shaka runs Shaka Packager in the worker image (needs Docker).', type: { kind: 'enum', values: ['ffmpeg', 'shaka'] } },
+      { key: 'packager', label: 'Packager', help: 'ffmpeg runs on the host; shaka runs Shaka Packager in the worker image (needs Docker).', type: { kind: 'enum', values: PACKAGERS } },
       {
         key: 'image',
         label: 'Worker image',

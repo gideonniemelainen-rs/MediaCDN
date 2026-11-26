@@ -1,6 +1,6 @@
 # Step 7: Titles, with upload options, S3 publishing and analysis in the app
 
-Status: planned 2026-11-26, decisions settled (listed at the end); nothing built. Seventh step. It replaces the proposal in `title-analysis.md` (kept for its question list) and builds on steps 1-6 (`shared-ladder.md` ... `stage-handoff.md`). Terms are in `CONTEXT.md`.
+Status: planned 2026-11-26, decisions settled (listed at the end). Phase A item 1 done 2026-11-26 (`shared/src/upload-options.ts`: `{ packager: default | ffmpeg | shaka, publishToS3 }`, `validateUploadOptions` with the admin-only S3 rule (refused, not ignored) and unknown keys refused, the header encoding and parsing, `effectivePackager`, and `uploadStages(options)` with the three S3 stages after `publish`, the review being a `gate`; the upload graph's stage definitions moved from `stages.mjs` into `shared/` so the page and the server share one; `PACKAGERS` defined once in `settings.ts`; 12 tests, node suites 393 pass, 1 skipped; the bucket is the server's and not an option, a change from the sketch in Target shape). Items 2-12 not started. Seventh step. It replaces the proposal in `title-analysis.md` (kept for its question list) and builds on steps 1-6 (`shared-ladder.md` ... `stage-handoff.md`). Terms are in `CONTEXT.md`.
 
 ## Why
 
@@ -36,7 +36,7 @@ Carried from earlier steps: credentials come from the host AWS profile and are n
 
 **Upload options.** After a file is chosen, the page shows an options panel and a Start button; nothing is uploaded until Start.
 ```
-shared/src/upload-options.ts   { packager: 'default' | 'ffmpeg' | 'shaka', publishToS3: boolean, bucket?: string }
+shared/src/upload-options.ts   { packager: 'default' | 'ffmpeg' | 'shaka', publishToS3: boolean }   (the bucket is the server's, not an option)
                                validateUploadOptions, effective(options, settings), uploadStages(options) -> the graph
 GET  /capabilities             { packagers: { ffmpeg: {available}, shaka: {available, reason?} },
                                  s3: { bucket, available, reason? } }   (Docker and image present; aws CLI and a bucket configured)
@@ -52,7 +52,7 @@ POST /uploads                  options in a header (the body is the raw file), v
 **Titles.** A Titles area in the app (`/titles/`, and one page per Title):
 - the list: every Title with where it lives (local, S3), when it was made and by what (upload, or sample), and its latest benchmark;
 - one Title: its events (uploads, packaging runs, S3 publishes, benchmark runs, in order), per-location state, the analysis below, and the actions.
-- The first cut derives Titles by joining what is already recorded (see **Decide** 1) rather than adding a store.
+- The first cut derives Titles by joining what is already recorded (decision 6) rather than adding a store.
 
 **Actions on a Title**, each a workflow run underneath with its parameters filled in, launched from the Title page instead of a form of raw fields:
 - **Publish to S3**: the same gate as above (a dry run listing, then Confirm).

@@ -1,17 +1,11 @@
 // Stage graph and job-snapshot transitions. A job is plain JSON that the UI renders as a workflow
 // graph; every transition returns a new job, so they are pure and easy to test.
+import { uploadStages } from '../../shared/src/upload-options.ts'
+
 // Stage status: queued | running | success | failed | skipped | cached.
 
-export const STAGES = [
-  { id: 'upload', label: 'Upload', needs: [] },
-  { id: 'probe', label: 'Probe', needs: ['upload'] },
-  { id: 'validate', label: 'Validate', needs: ['probe'] },
-  { id: 'normalise', label: 'Normalise', needs: ['validate'] },
-  { id: 'ladder', label: 'Ladder', needs: ['normalise'] },
-  { id: 'package', label: 'Package', needs: ['ladder'] },
-  { id: 'verify', label: 'Verify', needs: ['package'] },
-  { id: 'publish', label: 'Publish', needs: ['verify'] },
-]
+// The graph of an upload with no options; the page and the server build a job's own from its options (shared/src/upload-options.ts).
+export const STAGES = uploadStages()
 
 /** The stages with these ids, with `needs` cut down to the ones kept (a graph for a job that runs only part of the pipeline). */
 export function subgraph(stages, ids) {

@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path'
 import { encodeSpec } from '../../shared/src/ladder.ts'
 import { packagerEnv } from '../../shared/src/title-layout.ts'
 
-export const PACKAGERS = ['ffmpeg', 'shaka']
+import { PACKAGERS } from '../../shared/src/settings.ts'
+export { PACKAGERS }
 export const DEFAULT_IMAGE = 'mediacdn-pipeline:dev'
 
 export function packagerKind(value) {
