@@ -1,0 +1,212 @@
+import { WORKFLOWS, WORKFLOW_IDS, type Workflow, type WorkflowId } from '@shared/workflows.ts'
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../auth/useAuth'
+import { FieldControl } from '../forms/FieldControl'
+import NavBar from '../NavBar'
+import { activeStageId } from '../upload/format'
+import { useNow } from '../upload/hooks'
+import { StageDetails } from '../upload/StageDetails'
+import { WorkflowGraph } from '../upload/WorkflowGraph'
+import '../upload/upload.css'
+import { fetchCatalog, startRun, WorkflowError, type Catalog } from './api'
+import { fieldErrors, formParams, initialText, serverDefaults, validateForm, type FormText } from './form'
+import { RunResult } from './RunResult'
+import { useRun } from './useRun'
+import './workflows.css'
+
+const RUNNABLE = WORKFLOW_IDS.filter((id) => WORKFLOWS[id].kind === 'run')
+const GUIDES = WORKFLOW_IDS.filter((id) => WORKFLOWS[id].kind === 'guide')
+
+/** The form of one workflow, drawn from its parameters. */
+export function WorkflowForm({ wf, text, errors, onChange, onSubmit, busy, available, startLabel, message }: {
+  wf: Workflow
+  text: FormText
+  errors: Record<string, string>
+  onChange: (key: string, value: string) => void
+  onSubmit: () => void
+  busy: boolean
+  /** False when this server has no implementation of the workflow. */
+  available: boolean
+  startLabel: string
+  message: { tone: 'ok' | 'bad'; text: string } | null
+}) {
+  return (
+    <section className="card" aria-labelledby={`${wf.id}-title`}>
+      <h1 id={`${wf.id}-title`}>{wf.label}</h1>
+      <p className="muted">{wf.summary}</p>
+      {!available && <p className="notice">This server cannot run this workflow.</p>}
+      <form onSubmit={(e) => { e.preventDefault(); onSubmit() }} noValidate>
+        {formParams(wf).map((p) => (
+          <FieldControl
+            key={p.key}
+            id={`${wf.id}-${p.key}`}
+            label={p.label}
+            help={p.help}
+            type={p.type}
+            value={text[p.key] ?? ''}
+            onChange={(v) => onChange(p.key, v)}
+            error={errors[p.key]}
+            disabled={busy || !available}
+            extra={p.required ? <span className="chip">required</span> : undefined}
+          />
+        ))}
+        {errors[''] && <p className="field-error" role="alert">{errors['']}</p>}
+        <div className="form-actions">
+          <button type="submit" disabled={busy || !available || Object.keys(errors).length > 0}>{startLabel}</button>
+          {message && <span className={message.tone === 'bad' ? 'error' : 'muted'} role="status">{message.text}</span>}
+        </div>
+      </form>
+    </section>
+  )
+}
+
+/** What to run yourself: the commands, in order. The API never runs these. */
+export function GuideView({ wf }: { wf: Workflow }) {
+  return (
+    <section className="card" aria-labelledby={`${wf.id}-title`}>
+      <h1 id={`${wf.id}-title`}>{wf.label}</h1>
+      <p className="muted">{wf.summary}</p>
+      <p className="notice">This one is not run from here. Paste the commands into a terminal in the repository.</p>
+      {(wf.guide ?? []).map((s) => (
+        <div className="guide-step" key={s.title}>
+          <strong>{s.title}</strong>
+          <pre><code>{s.command}</code></pre>
+          <span className="muted">{s.note}</span>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function RunView({ runId }: { runId: string }) {
+  const { run, live } = useRun(runId)
+  const [selected, setSelected] = useState<string | null>(null)
+  const working = run?.status === 'running' || run?.status === 'queued'
+  const now = useNow(working)
+  if (!run) return <p className="muted">Waiting for the run…</p>
+  const shown = selected ?? activeStageId(run.stages)
+  const stage = run.stages.find((s) => s.id === shown)
+  return (
+    <>
+      <section className="card" aria-label="Run">
+        <div className="run-head">
+          <strong>{run.meta.name}{run.meta.dryRun ? ' (dry run)' : ''}</strong>
+          <span className={`chip ${run.status}`}>{run.status}</span>
+          <code>{run.id}</code>
+          {!live && <span className="muted">reconnecting…</span>}
+        </div>
+        {run.status === 'queued' && <p className="muted">Waiting its turn: uploads and runs go one at a time.</p>}
+        <WorkflowGraph stages={run.stages} selected={shown} onSelect={setSelected} now={now} />
+      </section>
+      {stage && <StageDetails stage={stage} now={now} result={<RunResult stage={stage} runId={run.id} />} />}
+    </>
+  )
+}
+
+type CatalogState = { status: 'loading' } | { status: 'ready'; catalog: Catalog } | { status: 'error'; message: string }
+
+/** Starts the standalone tasks and shows how they went, instead of a list of commands to remember. */
+export default function WorkflowsPage() {
+  const auth = useAuth()
+  const admin = auth.status === 'signedIn' && auth.user.role === 'admin'
+  const [catalog, setCatalog] = useState<CatalogState>({ status: 'loading' })
+  const [selected, setSelected] = useState<WorkflowId>(RUNNABLE[0])
+  const [texts, setTexts] = useState<Partial<Record<WorkflowId, FormText>>>({})
+  const [runs, setRuns] = useState<Partial<Record<WorkflowId, string>>>({})
+  const [busy, setBusy] = useState(false)
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+
+  useEffect(() => {
+    if (!admin) return
+    fetchCatalog().then(
+      (c) => setCatalog({ status: 'ready', catalog: c }),
+      (e) => setCatalog({ status: 'error', message: e instanceof Error ? e.message : String(e) }),
+    )
+  }, [admin])
+
+  const defaults = useMemo(() => serverDefaults(catalog.status === 'ready' ? catalog.catalog.bucket : null), [catalog])
+  const wf = WORKFLOWS[selected]
+  const text = texts[selected] ?? initialText(wf, defaults)
+  const errors = { ...fieldErrors(selected, text, defaults), ...serverErrors }
+  const available = catalog.status === 'ready' && catalog.catalog.runnable[selected] === true
+  const gated = wf.safety === 'dry-run-then-confirm'
+
+  function select(id: WorkflowId) {
+    setSelected(id)
+    setServerErrors({})
+    setMessage(null)
+  }
+
+  async function start() {
+    const checked = validateForm(selected, text, defaults)
+    if (!checked.ok) {
+      setServerErrors(checked.errors)
+      return
+    }
+    setBusy(true)
+    setMessage(null)
+    setServerErrors({})
+    try {
+      const run = await startRun(selected, checked.params)
+      setRuns((r) => ({ ...r, [selected]: run.id }))
+    } catch (e) {
+      if (!(e instanceof WorkflowError)) throw e
+      if (e.kind === 'invalid' && e.errors) setServerErrors(e.errors)
+      setMessage({ tone: 'bad', text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="app upload-page workflows-page">
+      <NavBar current="workflows" />
+      {!admin ? (
+        <main className="wfp-main">
+          <section className="card"><h1>Workflows</h1><p className="muted">Only an admin can run workflows.</p></section>
+        </main>
+      ) : (
+        <main className="wfp-main">
+          <nav className="wfp-list" aria-label="Workflows">
+            <h2>Run from here</h2>
+            {RUNNABLE.map((id) => (
+              <button key={id} type="button" className="wfp-item" aria-current={selected === id} onClick={() => select(id)}>
+                {WORKFLOWS[id].label}
+                {catalog.status === 'ready' && catalog.catalog.runnable[id] !== true && <small>not on this server</small>}
+              </button>
+            ))}
+            <h2>Run yourself</h2>
+            {GUIDES.map((id) => (
+              <button key={id} type="button" className="wfp-item" aria-current={selected === id} onClick={() => select(id)}>
+                {WORKFLOWS[id].label}
+              </button>
+            ))}
+          </nav>
+          <div className="wfp-body">
+            {catalog.status === 'error' && <p className="notice bad">Could not load the workflows: {catalog.message}</p>}
+            {wf.kind === 'guide' ? (
+              <GuideView wf={wf} />
+            ) : (
+              <>
+                <WorkflowForm
+                  wf={wf}
+                  text={text}
+                  errors={errors}
+                  onChange={(key, v) => { setTexts((t) => ({ ...t, [selected]: { ...text, [key]: v } })); setServerErrors({}) }}
+                  onSubmit={() => void start()}
+                  busy={busy}
+                  available={available}
+                  startLabel={gated ? 'Dry run' : 'Run'}
+                  message={message}
+                />
+                {runs[selected] && <RunView key={runs[selected]} runId={runs[selected]} />}
+              </>
+            )}
+          </div>
+        </main>
+      )}
+    </div>
+  )
+}
+

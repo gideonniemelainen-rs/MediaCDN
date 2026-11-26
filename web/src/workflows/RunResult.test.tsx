@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { StageDetails } from '../upload/StageDetails'
 import type { Stage } from '../upload/types'
-import { classify, RunResult, runFileUrl } from './RunResult'
+import { RunResult } from './RunResult'
+import { classify, runFileUrl } from './result-shape'
 
 const stage = (id: string, result: Stage['result'], over: Partial<Stage> = {}): Stage => ({
   id, label: id, needs: [], status: 'success', startedAt: 0, endedAt: 10, progress: null, summary: null, result, log: [], ...over,

@@ -5,6 +5,7 @@ import App from './App.tsx'
 import UploadPage from './upload/UploadPage.tsx'
 import AnalysisPage from './AnalysisPage.tsx'
 import SettingsPage from './settings/SettingsPage.tsx'
+import WorkflowsPage from './workflows/WorkflowsPage.tsx'
 import { RequireAuth } from './auth/RequireAuth.tsx'
 import { routeFor } from './routes.ts'
 import { startSettingsSync } from './settings/store.ts'
@@ -20,6 +21,11 @@ const PAGES = {
   analysis: () => (
     <RequireAuth current="analysis">
       <AnalysisPage />
+    </RequireAuth>
+  ),
+  workflows: () => (
+    <RequireAuth current="workflows">
+      <WorkflowsPage />
     </RequireAuth>
   ),
   settings: () => (

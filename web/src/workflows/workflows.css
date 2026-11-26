@@ -1,0 +1,22 @@
+/* Workflows page. It also carries .upload-page, which scopes the graph and stage-detail styles it reuses. */
+.workflows-page .wfp-main { max-width: 1400px; margin: 0 auto; padding: 12px; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 800px) { .workflows-page .wfp-main { grid-template-columns: 1fr; } }
+.workflows-page .wfp-list { display: flex; flex-direction: column; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.workflows-page .wfp-list h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #999; margin: 8px 4px 2px; }
+.workflows-page .wfp-list h2:first-child { margin-top: 0; }
+.workflows-page .wfp-item { text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; color: #ddd; font: inherit; padding: 6px 8px; cursor: pointer; }
+.workflows-page .wfp-item:hover { background: #222; }
+.workflows-page .wfp-item[aria-current=true] { background: #12202f; border-color: #25405c; color: #fff; }
+.workflows-page .wfp-item small { display: block; color: #999; }
+.workflows-page .wfp-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.workflows-page .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.workflows-page .card h1 { font-size: 16px; margin: 0 0 4px; }
+.workflows-page .muted { color: #999; margin: 0; }
+.workflows-page .notice { margin: 0; padding: 8px 10px; border-radius: 6px; background: #2b2412; color: #f2d58a; border: 1px solid #4a3d16; }
+.workflows-page .notice.bad { background: #2e1717; color: #ffb0b0; border-color: #5a2a2a; }
+.workflows-page .form-actions { display: flex; gap: 8px; align-items: center; padding-top: 10px; flex-wrap: wrap; }
+.workflows-page .form-actions button { font: inherit; }
+.workflows-page .guide-step { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.workflows-page .guide-step:last-child { border-bottom: 0; }
+.workflows-page .guide-step pre { margin: 4px 0; padding: 6px 8px; background: #111; border-radius: 4px; overflow-x: auto; font: 12px ui-monospace, monospace; }
+.workflows-page .run-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
