@@ -53,3 +53,9 @@ export function describeEvent(e: TitleEvent): string {
 /** "mine 4.2 MB, in S3": the list's one-line summary of where a Title lives. */
 export const livesLabel = (t: TitleSummary, now: number): string =>
   [t.local.present ? 'local' : null, t.s3.present ? `S3 ${formatAge(t.s3.at, now)}` : null].filter(Boolean).join(' · ') || 'nowhere recorded'
+
+/** What removing the kept files or the local files would do, said before it is done. */
+export const removalWarning = (kind: 'kept' | 'local', retention: { local: number; total: number }): string =>
+  kind === 'kept'
+    ? `This frees ${formatBytes(retention.total)}: the uploaded file and its normalised intermediate. The Title keeps playing, but it cannot be packaged again without uploading the file again.`
+    : `This removes the Title's ${formatBytes(retention.local)} of packaged files from the local origin, so it stops playing there. Nothing in S3 changes: if it was published there it stays. Its history here remains.`

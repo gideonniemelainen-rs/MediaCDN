@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeEvent, livesLabel, localLabel, optionsLabel, playerHref, s3Label, titleHref, titleIdFrom } from './format'
+import { removalWarning, describeEvent, livesLabel, localLabel, optionsLabel, playerHref, s3Label, titleHref, titleIdFrom } from './format'
 import type { TitleSummary } from './types'
 
 const base: TitleSummary = {
@@ -59,5 +59,22 @@ describe('events', () => {
   })
   it('describes a browser benchmark by the Deliveries it compared', () => {
     expect(describeEvent({ type: 'benchmark', id: 'b', at: 1, owner: 'pat', deliveries: ['local', 's3-near', 'mystery'] })).toBe('Browser benchmark across Origin (local), S3 near, mystery')
+  })
+})
+
+describe('removalWarning', () => {
+  const retention = { local: 9_000_000, total: 5_000_000 }
+  it('says what freeing the kept files costs: packaging again', () => {
+    const w = removalWarning('kept', retention)
+    expect(w).toContain('frees 5.0 MB')
+    expect(w).toContain('keeps playing')
+    expect(w).toContain('cannot be packaged again')
+  })
+  it('says removing the local Title stops it playing, leaves S3 alone and keeps the history', () => {
+    const w = removalWarning('local', retention)
+    expect(w).toContain('9.0 MB')
+    expect(w).toContain('stops playing')
+    expect(w).toContain('Nothing in S3 changes')
+    expect(w).toContain('history here remains')
   })
 })

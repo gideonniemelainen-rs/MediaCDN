@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getAuth, resetAuth, signIn } from '../auth/store'
-import { fetchTitle, fetchTitles, repackageTitle, TitleError } from './api'
+import { fetchTitle, fetchTitles, removeKept, removeLocal, repackageTitle, TitleError } from './api'
 
 const reply = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 afterEach(() => {
@@ -52,5 +52,22 @@ describe('repackageTitle', () => {
   it('a 404 says there is no kept upload, and an unreachable server is its own failure', async () => {
     await expect(repackageTitle('bbb', options, reply(404))).rejects.toMatchObject({ kind: 'notFound', message: expect.stringMatching(/no kept upload/) })
     await expect(repackageTitle('bbb', options, (async () => { throw new TypeError('x') }) as unknown as typeof fetch)).rejects.toMatchObject({ kind: 'unreachable' })
+  })
+})
+
+describe('removing', () => {
+  it('asks for the kept files, or the local Title, to be removed and says how much was freed', async () => {
+    const f = reply(200, { freed: 1234 })
+    expect(await removeKept('bbb', f)).toEqual({ freed: 1234 })
+    expect(vi.mocked(f).mock.calls[0]).toEqual(['/api/pipeline/titles/bbb/kept', { method: 'DELETE', cache: 'no-store' }])
+    const g = reply(200, { freed: 5 })
+    await removeLocal('bbb', g)
+    expect(vi.mocked(g).mock.calls[0][0]).toBe('/api/pipeline/titles/bbb')
+  })
+  it('says why it was refused: a running job, a sample, a missing Title', async () => {
+    await expect(removeLocal('bbb', reply(409, { error: 'wait for that job to end' }))).rejects.toMatchObject({ kind: 'failed', message: 'wait for that job to end' })
+    await expect(removeLocal('bbb', reply(403, { error: 'only an admin can remove a sample Title' }))).rejects.toMatchObject({ message: 'only an admin can remove a sample Title' })
+    await expect(removeKept('bbb', reply(404))).rejects.toMatchObject({ kind: 'notFound' })
+    await expect(removeKept('bbb', (async () => { throw new TypeError('x') }) as unknown as typeof fetch)).rejects.toMatchObject({ kind: 'unreachable' })
   })
 })

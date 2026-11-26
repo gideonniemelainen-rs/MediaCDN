@@ -11,6 +11,8 @@ export interface TitleSummary {
   runs: number
   benchmarks: number
   lastBenchmark: number | null
+  /** Bytes the caller could free by letting go of the uploaded files and intermediates kept for this Title (list only). */
+  keptBytes?: number
   activeAt?: number | null
 }
 
@@ -48,6 +50,8 @@ export interface TitleDetail extends TitleSummary {
   events: TitleEvent[]
   /** The uploaded file this Title can be packaged again from, when one is kept. */
   kept: { present: false } | { present: true; name: string; bytes: number | null }
+  /** What the Title keeps on disk, in bytes: the packaged files, the uploaded files, the normalised intermediates. */
+  retention: { local: number; source: number; mezzanine: number; total: number }
 }
 
 // GET /titles/:id/analysis

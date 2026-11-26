@@ -58,3 +58,25 @@ export async function repackageTitle(id: string, options: UploadOptions, fetchFn
   const detail = body.errors ? Object.values(body.errors).join('; ') : ''
   throw new TitleError('failed', [body.error, detail].filter(Boolean).join(': ') || `request failed (${res.status})`)
 }
+
+async function remove(path: string, fetchFn: typeof fetch): Promise<{ freed: number }> {
+  let res: Response
+  try {
+    res = await fetchFn(`${BASE}${path}`, { method: 'DELETE', cache: 'no-store' })
+  } catch {
+    throw new TitleError('unreachable', 'could not reach the pipeline server')
+  }
+  if (res.status === 401) {
+    sessionEnded()
+    throw new TitleError('unauthorized', 'sign in again')
+  }
+  const body = (await res.json().catch(() => ({}))) as { freed?: number; error?: string }
+  if (res.ok && typeof body.freed === 'number') return { freed: body.freed }
+  if (res.status === 404) throw new TitleError('notFound', 'that Title is not here, is not yours, or has nothing to remove')
+  throw new TitleError('failed', body.error ?? `request failed (${res.status})`)
+}
+
+/** Lets go of the uploaded files and intermediates kept for a Title; it still plays. */
+export const removeKept = (id: string, fetchFn: typeof fetch = fetch) => remove(`/titles/${encodeURIComponent(id)}/kept`, fetchFn)
+/** Removes a Title's packaged files from the local origin. S3 is not touched. */
+export const removeLocal = (id: string, fetchFn: typeof fetch = fetch) => remove(`/titles/${encodeURIComponent(id)}`, fetchFn)

@@ -1,14 +1,16 @@
 // Titles, derived. A Title has no record of its own: it is an id that names origin/<id>/, an upload's output, the parameters of a
 // workflow run, and the stream a benchmark played. This module joins those into one view and decides who may see which.
 //
-// Interface: `createTitles({ origin, work, records, reports })`, then `list(user)`, `get(user, id)`, `analysis(user, id)` and
-// `keptSource(user, id)` (the uploaded file a Title can be packaged again from); and `titleOfStream`.
+// Interface: `createTitles({ origin, work, records, reports, mezzaninePath })`, then `list(user)`, `get(user, id)`,
+// `analysis(user, id)`, `keptSource(user, id)` (the uploaded file a Title can be packaged again from), `removeKept(user, id)` and
+// `removeLocal(user, id)` (retention.mjs does the disk work; who may do it is decided here); and `titleOfStream`.
 // `records` is `{ uploads(), workflowRuns(), benchmarkSessions(), uploadSnapshot(id) }` (db/title-records.mjs, or a stub);
 // `reports` is `{ get(runId) }` (run-reports.mjs). It never calls AWS: where a
 // Title is in S3 is what a successful upload to S3 (the upload's own stages or the workflow) recorded, nothing is listed live.
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DASH_MANIFEST, HLS_MASTER } from '../../shared/src/title-layout.ts'
+import { createRetention } from './retention.mjs'
 
 /**
  * The Title a stream id belongs to. Streams are `<id>-hls`, `<id>-dash` and `live-<id>`. A Title whose own id looks decorated
@@ -70,7 +72,8 @@ function uploadAnalysis(event, job) {
   }
 }
 
-export function createTitles({ origin, work, records, reports }) {
+export function createTitles({ origin, work, records, reports, mezzaninePath }) {
+  const retention = createRetention({ origin, work, mezzaninePath })
   /** Every Title any record or folder mentions, with all its events, before anyone's visibility is applied. */
   async function gather() {
     const [local, uploads, runs, sessions] = await Promise.all([localTitles(origin), records.uploads(), records.workflowRuns(), records.benchmarkSessions()])
@@ -133,6 +136,9 @@ export function createTitles({ origin, work, records, reports }) {
     }
   }
 
+  /** The uploads of a Title whose files `user` may let go of: their own, or all for an admin. */
+  const ownSources = (user, t) => t.sources.filter((x) => user.role === 'admin' || x.userId === user.id)
+
   /** The newest successful upload of the Title that `user` may use whose file is still on disk, with where the file is. */
   async function findKept(user, t) {
     if (!work) return null
@@ -148,7 +154,9 @@ export function createTitles({ origin, work, records, reports }) {
     /** The Titles `user` may see, most recently active first. */
     async list(user) {
       const titles = await gather()
-      return [...titles.values()].filter((t) => visible(user, t)).map((t) => ({ ...summary(user, t), activeAt: newest(scoped(user, t)) })).sort((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0) || a.id.localeCompare(b.id))
+      const shown = [...titles.values()].filter((t) => visible(user, t))
+      const kept = await Promise.all(shown.map((t) => retention.measure(ownSources(user, t))))
+      return shown.map((t, i) => ({ ...summary(user, t), keptBytes: kept[i].total, activeAt: newest(scoped(user, t)) })).sort((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0) || a.id.localeCompare(b.id))
     },
 
     /** One Title with its events (the user's own, or all for an admin), or undefined if it is not there or not theirs. */
@@ -156,8 +164,10 @@ export function createTitles({ origin, work, records, reports }) {
       const t = (await gather()).get(id)
       if (!t || !visible(user, t)) return undefined
       const kept = await findKept(user, t)
+      const sizes = await retention.measure(ownSources(user, t))
       return {
         ...summary(user, t),
+        retention: { local: t.local?.bytes ?? 0, ...sizes },
         events: scoped(user, t).map(({ userId: _id, ...e }) => e),
         kept: kept ? { present: true, name: kept.name, bytes: kept.bytes } : { present: false },
       }
@@ -197,6 +207,27 @@ export function createTitles({ origin, work, records, reports }) {
         .filter((s) => titleOfStream(s.streamId, known) === id && (user.role === 'admin' || s.userId === user.id))
         .map(({ userId: _u, ...s }) => s)
       return { id, uploads, benchmarks, sessions }
+    },
+
+    /**
+     * Lets go of what is kept to package the Title again (the uploaded files and their intermediates `user` may remove). The Title
+     * still plays. Returns `{ freed }`, or undefined when the Title is not visible to `user`.
+     */
+    async removeKept(user, id) {
+      const t = (await gather()).get(id)
+      if (!t || !visible(user, t)) return undefined
+      return retention.removeKept(ownSources(user, t))
+    },
+
+    /**
+     * Removes the Title's packaged files from the local origin. Its uploader or an admin may; a sample (nobody uploaded it) is the
+     * admin's to remove. Returns `{ freed }`, or undefined when the Title is not visible or has no local files.
+     */
+    async removeLocal(user, id) {
+      const t = (await gather()).get(id)
+      if (!t || !visible(user, t) || !t.local) return undefined
+      if (user.role !== 'admin' && !t.uploaders.has(user.id)) throw Object.assign(new Error('only an admin can remove a sample Title'), { status: 403 })
+      return retention.removeLocal(id)
     },
   }
 }

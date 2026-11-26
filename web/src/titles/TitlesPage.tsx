@@ -4,6 +4,7 @@ import { formatAge } from '../history/format'
 import NavBar from '../NavBar'
 import { formatBytes } from '../upload/format'
 import { TitleActions } from './TitleActions'
+import { TitleRetention } from './TitleRetention'
 import { DeliveryAnalysisView, UploadAnalysisView } from './AnalysisViews'
 import { fetchAnalysis, fetchTitle, fetchTitles, TitleError } from './api'
 import { describeEvent, livesLabel, localLabel, playerHref, s3Label, titleHref, titleIdFrom } from './format'
@@ -43,6 +44,7 @@ export function TitleTable({ titles, now, isAdmin }: { titles: TitleSummary[]; n
           <th>Made</th>
           <th>Lives in</th>
           <th className="num">Local size</th>
+          <th className="num">Kept to repackage</th>
           <th className="num">Uploads</th>
           <th className="num">Benchmarks</th>
           <th>Last benchmark</th>
@@ -57,6 +59,7 @@ export function TitleTable({ titles, now, isAdmin }: { titles: TitleSummary[]; n
             <td>{t.createdAt === null ? <span className="muted">{isAdmin ? 'no upload' : 'sample'}</span> : formatAge(t.createdAt, now)}</td>
             <td>{livesLabel(t, now)}</td>
             <td className="num">{t.local.present ? formatBytes(t.local.bytes) : ''}</td>
+            <td className="num">{t.keptBytes ? formatBytes(t.keptBytes) : ''}</td>
             <td className="num">{t.uploads}</td>
             <td className="num">{t.benchmarks}</td>
             <td>{t.lastBenchmark === null ? <span className="muted">never</span> : formatAge(t.lastBenchmark, now)}</td>
@@ -166,6 +169,7 @@ function TitleView({ id, now, isAdmin }: { id: string; now: number; isAdmin: boo
               <>
                 <TitleOverview title={result.value} now={now} />
                 <TitleActions title={result.value} isAdmin={isAdmin} onSeeAnalysis={() => setTab('delivery')} />
+                <TitleRetention title={result.value} onChanged={reload} />
               </>
             ) : (
               <AnalysisTab id={id} kind={tab} now={now} />

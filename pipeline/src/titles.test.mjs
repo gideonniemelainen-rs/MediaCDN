@@ -212,4 +212,71 @@ describe('Titles', () => {
       assert.equal(await createTitles({ origin, records }).keptSource(admin, 'mine'), undefined)
     })
   })
+
+  describe('retention', () => {
+    let work
+    const origin2 = () => origin
+    before(async () => {
+      work = await mkdtemp(join(tmpdir(), 'titles-ret-'))
+    })
+    after(() => rm(work, { recursive: true, force: true }))
+    const fresh = async () => {
+      await rm(join(work, 'uploads'), { recursive: true, force: true })
+      for (const id of ['a0000001', 'b0000001']) {
+        await mkdir(join(work, 'uploads', id), { recursive: true })
+        await writeFile(join(work, 'uploads', id, 'source.mov'), 'x'.repeat(100))
+      }
+      return createTitles({ origin: origin2(), work, records })
+    }
+
+    test('the list and the detail say what is kept, for what the user may let go of', async () => {
+      const t = await fresh()
+      assert.equal((await t.list(alice)).find((x) => x.id === 'mine').keptBytes, 100)
+      assert.equal((await t.list(admin)).find((x) => x.id === 'bbb').keptBytes, 0, 'a sample keeps nothing')
+      const d = await t.get(alice, 'mine')
+      assert.deepEqual(d.retention, { local: 20, source: 100, mezzanine: 0, total: 100 })
+    })
+    test('a user lets go of their own Title\'s kept files, not anyone else\'s', async () => {
+      const t = await fresh()
+      assert.deepEqual(await t.removeKept(alice, 'mine'), { freed: 100 })
+      assert.equal(await t.removeKept(alice, 'theirs'), undefined, 'not visible')
+      assert.equal((await t.keptSource(admin, 'theirs')).uploadId, 'b0000001', 'bob\'s file is still there')
+      assert.equal(await t.keptSource(alice, 'mine'), undefined, 'and a Title with none kept cannot be packaged again')
+    })
+    test('an admin may remove anyone\'s', async () => {
+      const t = await fresh()
+      assert.deepEqual(await t.removeKept(admin, 'theirs'), { freed: 100 })
+    })
+  })
+
+  describe('removing local files', () => {
+    let tmp
+    const setup = async () => {
+      tmp = await mkdtemp(join(tmpdir(), 'titles-rm-'))
+      for (const id of ['bbb', 'mine', 'theirs']) {
+        await mkdir(join(tmp, id), { recursive: true })
+        await writeFile(join(tmp, id, 'master.m3u8'), 'x')
+      }
+      return createTitles({ origin: tmp, records })
+    }
+    after(() => tmp && rm(tmp, { recursive: true, force: true }))
+
+    test('the uploader or an admin may remove a Title\'s local files', async () => {
+      const t = await setup()
+      assert.deepEqual(await t.removeLocal(alice, 'mine'), { freed: 1 })
+      assert.equal((await t.get(admin, 'mine')).local.present, false, 'its events remain, its files do not')
+      assert.deepEqual(await t.removeLocal(admin, 'theirs'), { freed: 1 })
+    })
+    test('a sample is the admin\'s to remove', async () => {
+      const t = await setup()
+      await assert.rejects(t.removeLocal(alice, 'bbb'), { status: 403, message: /only an admin can remove a sample/ })
+      assert.deepEqual(await t.removeLocal(admin, 'bbb'), { freed: 1 })
+    })
+    test('another user\'s Title is missing, and so is one with no local files', async () => {
+      const t = await setup()
+      assert.equal(await t.removeLocal(alice, 'theirs'), undefined)
+      assert.equal(await t.removeLocal(admin, 's3only'), undefined)
+      assert.equal(await t.removeLocal(admin, 'nope'), undefined)
+    })
+  })
 })

@@ -16,6 +16,7 @@
 //   POST /benchmarks        save a benchmark run; GET /benchmarks, /benchmarks/:id,
 //                           /benchmarks/:id/artifacts/:kind; DELETE /benchmarks/:id (all yours; admin: all)
 //   POST /titles/:id/repackage   {options}: package a Title again from its kept upload, as a new upload job (202 {id})
+//   DELETE /titles/:id/kept, /titles/:id   let go of the kept upload and intermediate / remove the local files (S3 is never touched)
 //   GET  /titles, /titles/:id, /titles/:id/analysis   the Titles (derived from folders, uploads, runs and benchmarks) with their events; the samples and
 //                           your own uploads' Titles, an admin sees all (needs `titles`)
 // With `auth` given (always, outside tests) everything except /health, GET /settings and the login route needs a session.
@@ -267,7 +268,7 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
       if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
       return json(res, 200, { titles: await titles.list(viewer) })
     }
-    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})(?:\/(analysis|repackage))?$/.exec(path)
+    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})(?:\/(analysis|repackage|kept))?$/.exec(path)
     // Someone else's Title is reported as missing, as for jobs.
     const notFound = () => json(res, 404, { error: 'not found' })
     if (!m) return notFound()
@@ -275,10 +276,23 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
       if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
       return await handleRepackage(req, res, m[1], user, viewer)
     }
-    if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
+    if (req.method === 'DELETE' && m[2] !== 'analysis' && m[2] !== 'repackage') {
+      if (activeFor(m[1])) return json(res, 409, { error: 'this Title is being packaged or waiting for a confirm: wait for that job to end' })
+      try {
+        const removed = await (m[2] === 'kept' ? titles.removeKept(viewer, m[1]) : titles.removeLocal(viewer, m[1]))
+        return removed ? json(res, 200, removed) : notFound()
+      } catch (e) {
+        if (e.status) return json(res, e.status, { error: e.message })
+        throw e
+      }
+    }
+    if (req.method !== 'GET' || m[2] === 'kept') return json(res, 405, { error: 'method not allowed' })
     const found = await (m[2] ? titles.analysis(viewer, m[1]) : titles.get(viewer, m[1]))
     return found ? json(res, 200, found) : notFound()
   }
+
+  /** Whether an upload job for this Title is running or waiting at a gate: what a re-package or a removal must not race. */
+  const activeFor = (id) => manager.all().some((j) => j.meta.outputId === id && !isTerminal(j))
 
   /**
    * Packages a Title again, with options, from the uploaded file kept for it: a new upload job whose source is that file, so every
@@ -291,7 +305,7 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     if (refusal) return json(res, 400, refusal)
     const kept = await titles.keptSource(viewer, id)
     if (!kept) return json(res, 404, { error: 'not found' })
-    if (manager.all().some((j) => j.meta.outputId === id && !isTerminal(j))) return json(res, 409, { error: 'this Title is being packaged or waiting for a confirm: wait for that job to end' })
+    if (activeFor(id)) return json(res, 409, { error: 'this Title is being packaged or waiting for a confirm: wait for that job to end' })
 
     const uploadId = randomBytes(4).toString('hex')
     const dir = join(uploads, uploadId)
