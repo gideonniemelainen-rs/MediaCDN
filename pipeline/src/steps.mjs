@@ -1,6 +1,7 @@
 // The stage implementations the upload server runs (the `upload` stage is completed by the
-// server itself as the file arrives). Each step gets `ctx` = { meta, shared } and the runner's
-// progress/log helpers, and returns { status?, summary, result } or throws a coded error.
+// server itself as the file arrives). Each step gets `ctx` = { meta, in, packaging } and the runner's
+// progress/log helpers, and returns { status?, summary, result, out? } or throws a coded error. `result` is what is
+// shown and stored; `out` is what later stages read through `ctx.in`, as declared in UPLOAD_HANDOFF below (see handoff.mjs).
 import { spawn } from 'node:child_process'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

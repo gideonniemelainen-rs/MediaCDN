@@ -30,6 +30,8 @@ Terms used in code, docs and architecture reviews. Use these names; add to this 
 
 **Job / Stage** — an upload's run through the pipeline (probe, validate, normalise, ladder, package, verify, publish). Each Job and Stage is recorded in Postgres and streamed to the Upload page.
 
+**Stage output** — what a stage hands to later stages (its `out`), as distinct from its `result`, which is what is shown and stored. Declared in tables next to each graph's steps (`UPLOAD_HANDOFF`, each workflow's `handoff`) and read through `ctx.in`, which exposes only the outputs of the stage's own upstream stages that it declared. `pipeline/src/handoff.mjs`.
+
 **Workflow** — a named, typed task with parameters, defined once in `shared/src/workflows.ts`: probe sources, fetch sources, package a title, make ads, smoke-test the origin, run the benchmark, upload to S3, rebuild the S3 index. The page draws its form and stage graph from that definition and the server validates against it. Replaces running the standalone scripts by hand; the scripts still work by hand.
 
 **Run** — one execution of a Workflow, started with `POST /workflows/:id/runs` (admin only). A Run is a Job: the same stage graph, live log and progress as an upload, kept in `work/runs/<id>.json`, in Postgres (`workflow_runs`) and in `work/runs/<id>/` for what it produced (a benchmark's `report.json`). Uploads and Runs share one queue, so a benchmark is not skewed by an encode.

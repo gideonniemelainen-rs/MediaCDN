@@ -23,6 +23,20 @@ The package stage has two backends, chosen with `PIPELINE_PACKAGER` when the ser
 
 It listens on loopback only, answers only to `localhost` hosts and to the dev server's origin (`PIPELINE_ALLOWED_ORIGINS=http://localhost:5173,...` to change it), and sends no CORS headers; the browser reaches it through Vite's `/api/pipeline` proxy. It runs ffmpeg on whatever it is sent, so it is for local use.
 
+### How stages hand results on
+
+A stage returns a `result` (what the Upload page shows and the history stores) and, where a later stage needs something, an `out`. A stage reads the `out` of the stages it depends on through `ctx.in`, and the job's packaging settings from `ctx.packaging`; nothing is shared by name. What each stage hands on and reads is a table you can read, `UPLOAD_HANDOFF` in `src/steps.mjs` (each workflow's tables are its `handoff` in `src/workflows/index.mjs`):
+
+| Stage | Hands on | Reads |
+| --- | --- | --- |
+| probe | `info` | |
+| validate | `verdict` | probe: `info` |
+| normalise | `mezzanine`, `fps` | probe: `info`; validate: `verdict` |
+| ladder | `ladder` (`{ rungs, crf }`) | probe: `info`; normalise: `mezzanine`, `fps` |
+| package | | probe: `info`; normalise: `mezzanine`; ladder: `ladder` |
+
+The mechanism is `src/handoff.mjs`: a stage can read only the outputs of its own upstream stages, and only what it declared; reading anything else, or handing on more or less than declared, fails the stage with `E_HANDOFF` at the point of the mistake. `node bin/ingest.mjs` runs the first three stages through the same runner and steps, so there is one flow.
+
 ```
 node bin/ingest.mjs <file> [--id slug] [--work dir] [--profile file]
 node --test .                       # unit tests + end-to-end on generated fixtures (needs ffmpeg)
