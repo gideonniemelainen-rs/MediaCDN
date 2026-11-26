@@ -82,6 +82,20 @@ export function createHandoff({ stages, outputs = {}, reads = {} }) {
     outputs,
     reads,
 
+    /** The same tables for a graph of only some of the stages (see stages.mjs `subgraph`): what mentions a stage left out is dropped. */
+    restrictTo(subStages) {
+      const keep = new Set(subStages.map((s) => s.id))
+      return createHandoff({
+        stages: subStages,
+        outputs: Object.fromEntries(Object.entries(outputs).filter(([id]) => keep.has(id))),
+        reads: Object.fromEntries(
+          Object.entries(reads)
+            .filter(([id]) => keep.has(id))
+            .map(([id, sources]) => [id, Object.fromEntries(Object.entries(sources).filter(([from]) => keep.has(from)))]),
+        ),
+      })
+    },
+
     /**
      * The `ctx.in` for `reader`: what it declared, from the stages that have produced it. `produced` maps a stage id to the
      * `out` it returned.

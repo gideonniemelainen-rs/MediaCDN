@@ -13,6 +13,12 @@ export const STAGES = [
   { id: 'publish', label: 'Publish', needs: ['verify'] },
 ]
 
+/** The stages with these ids, with `needs` cut down to the ones kept (a graph for a job that runs only part of the pipeline). */
+export function subgraph(stages, ids) {
+  const keep = new Set(ids)
+  return stages.filter((s) => keep.has(s.id)).map((s) => ({ ...s, needs: s.needs.filter((n) => keep.has(n)) }))
+}
+
 const DONE = new Set(['success', 'cached'])
 const LOG_LINES = 60
 
