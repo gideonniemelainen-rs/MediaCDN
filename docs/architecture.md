@@ -30,6 +30,8 @@ browser --/api/pipeline--> pipeline API --> Postgres
 
 - **Player** (`/`): four quadrants, focus-based audio, and a telemetry panel. Open without signing in.
 - **Upload** (`/upload/`): sign-in required. A GitHub-Actions-style graph of the pipeline stages for each upload.
+- **Workflows** (`/workflows/`): admin only. A list of the standalone tasks, a form for each drawn from its parameters, the same stage graph and live log as an upload for every run, the dry-run then Confirm flow for the S3 tasks, copy-paste cards for the tasks the API never runs, and the history of past runs. A finished benchmark run links to `/?bench=<run id>`, which opens the Player with that run's report in the benchmark panel; that is interim, see `plans/title-analysis.md`.
+- **Settings** (`/settings/`): sign-in required, read-only for a non-admin. A card per settings group with where each value comes from (default or override), Reset, and Save checked against the group's revision, so a change someone else made is a conflict and not an overwrite.
 - **Analysis** (`/analysis/`): sign-in required. Upload history and saved benchmark runs. Opening a run rebuilds its comparison table and three time-series charts (bitrate, buffer, segment time) from the stored telemetry.
 
 There is no router; pages are pathnames (`web/src/routes.ts`) and the navbar links reload the page.
