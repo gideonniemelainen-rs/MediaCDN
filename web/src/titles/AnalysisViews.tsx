@@ -16,7 +16,7 @@ export function StageBar({ upload }: { upload: UploadAnalysis }) {
   const { shares, totalMs } = stageShares(upload.stages)
   if (shares.length === 0) return <p className="muted">No stage timings were recorded.</p>
   return (
-    <div role="img" aria-label={`Time by stage: ${shares.map((s) => `${s.label} ${formatDuration(s.ms)}`).join(', ')}; ${formatDuration(totalMs)} in all`}>
+    <div className="charts stage-bar-wrap" role="img" aria-label={`Time by stage: ${shares.map((s) => `${s.label} ${formatDuration(s.ms)}`).join(', ')}; ${formatDuration(totalMs)} in all`}>
       <div className="stage-bar" aria-hidden="true">
         {shares.map((s, i) => (
           <span key={s.id} style={{ width: `${s.share * 100}%`, background: `var(--series-${(i % 4) + 1})` }} title={`${s.label}: ${formatDuration(s.ms)}`} />
@@ -200,21 +200,27 @@ export function DeliveryAnalysisView({ analysis, now }: { analysis: TitleAnalysi
               <p className="muted">
                 {report.config.rung}, {report.config.rounds} rounds × {report.config.segments} segments · {formatAge(run.at, now)} by {run.owner}
               </p>
-              <LineChart title="First segment, by round" unit="ms" series={first} duration={maxRound} formatX={round} xLabel="Round" slotName={(slot) => first[slot]?.label ?? ''} />
-              <LineChart title="Time to first byte, by round" unit="ms" series={ttfb} duration={maxRound} formatX={round} xLabel="Round" slotName={(slot) => ttfb[slot]?.label ?? ''} />
-              <BenchReportView report={report} />
+              <div className="charts">
+                <LineChart title="First segment, by round" unit="ms" series={first} duration={maxRound} formatX={round} xLabel="Round" slotName={(slot) => first[slot]?.label ?? ''} />
+                <LineChart title="Time to first byte, by round" unit="ms" series={ttfb} duration={maxRound} formatX={round} xLabel="Round" slotName={(slot) => ttfb[slot]?.label ?? ''} />
+              </div>
+              <div className="panel run-panel">
+                <BenchReportView report={report} />
+              </div>
             </>
           )}
           {trend.runs.length > 1 && (
-            <LineChart
-              title="Median segment time, run by run"
-              unit="ms"
-              series={trend.series}
-              duration={trend.runs.length - 1}
-              formatX={(t) => (Number.isInteger(t) && trend.runs[t] ? new Date(trend.runs[t].at).toLocaleDateString() : '')}
-              xLabel="Run"
-              slotName={(slot) => trend.series[slot]?.label ?? ''}
-            />
+            <div className="charts">
+              <LineChart
+                title="Median segment time, run by run"
+                unit="ms"
+                series={trend.series}
+                duration={trend.runs.length - 1}
+                formatX={(t) => (Number.isInteger(t) && trend.runs[t] ? new Date(trend.runs[t].at).toLocaleDateString() : '')}
+                xLabel="Run"
+                slotName={(slot) => trend.series[slot]?.label ?? ''}
+              />
+            </div>
           )}
         </section>
       )}

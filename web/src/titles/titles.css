@@ -29,3 +29,4 @@
 .titles-page .run-status pre.log { max-height: 240px; overflow: auto; background: #111; padding: 8px; border-radius: 4px; font-size: 12px; }
 .titles-page .error { color: #ff7b7b; }
 .titles-page button.danger { border-color: #5a2a2a; color: #ffb0b0; }
+.titles-page .stage-bar-wrap { margin-top: 0; display: block; }
