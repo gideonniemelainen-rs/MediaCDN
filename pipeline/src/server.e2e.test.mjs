@@ -10,7 +10,7 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { buildIndex } from '../../shared/src/title-layout.ts'
 import { createPipelineServer } from './server.mjs'
-import { createSteps } from './steps.mjs'
+import { createUploadPipeline } from './steps.mjs'
 
 const pipeline = fileURLToPath(new URL('..', import.meta.url))
 const has = (cmd) => spawnSync(cmd, ['-version'], { stdio: 'ignore' }).status === 0
@@ -26,7 +26,7 @@ before(async () => {
   execFileSync('bash', [join(pipeline, 'fixtures/generate.sh'), fx], { stdio: 'inherit' })
   const profile = JSON.parse(await readFile(join(pipeline, 'profiles/default.json'), 'utf8'))
   const work = join(root, 'work')
-  ;({ server, manager } = await createPipelineServer({ work, origin, profile, steps: createSteps({ profile, work, origin }) }))
+  ;({ server, manager } = await createPipelineServer({ work, origin, profile, ...createUploadPipeline({ profile, work, origin }) }))
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/api/pipeline`
 })

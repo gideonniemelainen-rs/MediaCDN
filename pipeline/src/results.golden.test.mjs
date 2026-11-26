@@ -9,10 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import * as stepsModule from './steps.mjs'
 import { createPipelineServer } from './server.mjs'
-
-const { createSteps } = stepsModule
+import { createUploadPipeline } from './steps.mjs'
 
 const pipeline = fileURLToPath(new URL('..', import.meta.url))
 const GOLDEN = fileURLToPath(new URL('./golden/result-shapes.json', import.meta.url))
@@ -37,7 +35,7 @@ before(async () => {
   execFileSync('bash', [join(pipeline, 'fixtures/generate.sh'), fx], { stdio: 'ignore' })
   const profile = JSON.parse(await readFile(join(pipeline, 'profiles/default.json'), 'utf8'))
   const work = join(root, 'work')
-  ;({ server, manager } = await createPipelineServer({ work, origin, profile, steps: createSteps({ profile, work, origin }), handoff: stepsModule.UPLOAD_HANDOFF }))
+  ;({ server, manager } = await createPipelineServer({ work, origin, profile, ...createUploadPipeline({ profile, work, origin }) }))
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/api/pipeline`
 })

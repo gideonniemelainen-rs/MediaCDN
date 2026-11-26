@@ -17,7 +17,7 @@ import { createUploads } from '../src/db/uploads.mjs'
 import { createSessions } from '../src/db/sessions.mjs'
 import { createUsers, seedAdmin } from '../src/db/users.mjs'
 import { DEFAULT_ORIGINS, createPipelineServer } from '../src/server.mjs'
-import { createSteps } from '../src/steps.mjs'
+import { createUploadPipeline } from '../src/steps.mjs'
 import { createWorkflows } from '../src/workflows/index.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -53,8 +53,8 @@ const history = {
   runs: createRuns(pool),
 }
 const settings = createSettings(pool)
-const steps = createSteps({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging })
-const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps, auth, history, settings, workflows: createWorkflows(), s3Bucket: process.env.S3_BUCKET, allowedOrigins })
+const upload = createUploadPipeline({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging })
+const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, context: upload.context, auth, history, settings, workflows: createWorkflows(), s3Bucket: process.env.S3_BUCKET, allowedOrigins })
 
 server.listen(opts.port, '127.0.0.1', () => {
   console.log(`pipeline on http://127.0.0.1:${opts.port}/api/pipeline  (work ${opts.work}, origin ${opts.origin})`)

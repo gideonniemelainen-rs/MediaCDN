@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { IngestError, isProgressNoise, jobPaths, normaliseFile, parseProgressLine, probeFile, readJob, writeJob } from './ingest.mjs'
+import { createHandoff, HandoffError } from './handoff.mjs'
 import { PIPELINE_VERSION, jobKey } from './job.mjs'
 import { gopFrames, measureComplexity } from './complexity.mjs'
 import { LADDER_CRF, candidateHeights, planLadder, selectRungs } from '../../shared/src/ladder.ts'
@@ -15,6 +16,7 @@ import { titleLocation } from '../../shared/src/title-layout.ts'
 import { chooseOutputId } from './package.mjs'
 import { DEFAULT_IMAGE, explainPackagerFailure, packageCommand, packagerKind } from './packagers.mjs'
 import { StageError } from './run.mjs'
+import { STAGES } from './stages.mjs'
 import { validate } from './validate.mjs'
 import { verifyTitleDir } from './verify-dir.mjs'
 
@@ -48,62 +50,101 @@ export async function readOriginOwners(origin) {
 export const outputIdFor = async (origin, slug, sha) => chooseOutputId(slug, sha, await readOriginOwners(origin))
 
 /**
- * `packager` is 'ffmpeg' (scripts/package.sh on the host, the default) or 'shaka' (Shaka Packager in the
- * worker `image`, run with docker); it defaults to PIPELINE_PACKAGER. `measure` is the complexity probe, injectable for tests.
- * `getPackaging()` returns the stored overrides of the `packaging` settings group; they are laid over those defaults, so
- * a change applies to the next job with no restart. A job reads them once, so its ladder and package stages agree.
+ * What the upload stages hand to each other (see handoff.mjs): `out` of a stage, and which stage's outputs each one reads.
+ * The Upload page shows each stage's `result`; this is what the next stage needs.
  */
-export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCRIPT, packager = process.env.PIPELINE_PACKAGER, image = process.env.PIPELINE_IMAGE, getPackaging = async () => ({}), measure = measureComplexity }) {
+export const UPLOAD_HANDOFF = createHandoff({
+  stages: STAGES,
+  outputs: {
+    probe: ['info'], //                     what ffprobe found in the source
+    validate: ['verdict'], //               the validation facts, warnings and errors
+    normalise: ['mezzanine', 'fps'], //     where the normalised intermediate is, and its constant frame rate
+    ladder: ['ladder'], //                  { rungs, crf }: what to encode and at what constant quality, if measured
+  },
+  reads: {
+    validate: { probe: ['info'] },
+    normalise: { probe: ['info'], validate: ['verdict'] },
+    ladder: { probe: ['info'], normalise: ['mezzanine', 'fps'] },
+    package: { probe: ['info'], normalise: ['mezzanine'], ladder: ['ladder'] },
+  },
+})
+
+/** Even, because the mezzanine's dimensions are (normalise rounds them down). */
+const evenHeight = (info) => Math.floor(info.video.displayHeight / 2) * 2
+
+/** The packaging settings of this job (set on the job's context when it starts; see createUploadPipeline). */
+function packagingOf(ctx) {
+  if (!ctx.packaging) throw new HandoffError('the job has no packaging settings: the manager must be given the pipeline\'s `context`')
+  return ctx.packaging
+}
+
+/**
+ * The upload pipeline: its steps, the hand-off tables that hold them to what they declare, and `context(meta)`, which the job
+ * manager awaits when a job starts to give it its packaging settings (so a job reads them once, and its ladder and package
+ * stages agree).
+ *
+ * `packager` is 'ffmpeg' (scripts/package.sh on the host, the default) or 'shaka' (Shaka Packager in the worker `image`, run
+ * with docker); it defaults to PIPELINE_PACKAGER. `getPackaging()` returns the stored overrides of the `packaging` settings
+ * group, laid over those defaults, so a change applies to the next job with no restart. `measure` is the complexity probe,
+ * injectable for tests; `warn` hears about settings that could not be read (the defaults are used).
+ */
+export function createUploadPipeline({ profile, work, origin, packageScript, packager = process.env.PIPELINE_PACKAGER, image = process.env.PIPELINE_IMAGE, getPackaging = async () => ({}), measure, warn = (m) => console.warn(m) }) {
   const defaults = { packager: packagerKind(packager), image: image || DEFAULT_IMAGE, ladderCrf: LADDER_CRF }
-  const packagingFor = async (ctx, h) => {
-    if (!ctx.shared.packaging) {
+  return {
+    steps: createSteps({ profile, work, origin, packageScript, measure }),
+    handoff: UPLOAD_HANDOFF,
+    async context() {
       let overrides = {}
       try {
         overrides = (await getPackaging()) ?? {}
       } catch (e) {
-        h?.log(`packaging settings unavailable (${e.message}); using the defaults`)
+        warn(`packaging settings unavailable (${e.message}); using the defaults`)
       }
-      ctx.shared.packaging = resolve('packaging', defaults, overrides)
-    }
-    return ctx.shared.packaging
+      return { packaging: resolve('packaging', defaults, overrides) }
+    },
   }
+}
+
+/**
+ * The stage implementations. Each returns its `result` (shown and stored) and, where later stages need something, an `out`
+ * (UPLOAD_HANDOFF); it reads what earlier stages handed on from `ctx.in` and the job's packaging settings from `ctx.packaging`.
+ * `measure` is the complexity probe, injectable for tests.
+ */
+export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCRIPT, measure = measureComplexity }) {
   const staging = (ctx) => join(origin, `.tmp-${ctx.meta.uploadId}`)
 
   return {
     async probe(ctx) {
       const info = await probeFile(ctx.meta.source)
-      ctx.shared.info = info
       const v = info.video
       const text = v
         ? `${v.displayWidth}x${v.displayHeight} ${v.codec}, ${(v.vfr ? v.avgFps : v.rFps).toFixed(1)} fps${v.vfr ? ' (variable)' : ''}, ${info.duration.toFixed(1)} s, ${info.audio.length ? `${info.audio.length} audio` : 'no audio'}`
         : 'no video stream'
-      return { summary: text, result: { info } }
+      return { summary: text, result: { info }, out: { info } }
     },
 
     async validate(ctx) {
-      const verdict = validate(ctx.shared.info, profile.limits)
-      ctx.shared.verdict = verdict
+      const verdict = validate(ctx.in.probe.info, profile.limits)
       const result = { facts: verdict.facts, warnings: verdict.warnings, errors: verdict.errors }
       if (!verdict.ok) {
         const e = verdict.errors[0]
         throw new StageError(e.code, `${e.message}${e.detail ? ` (${e.detail})` : ''}`, { result })
       }
       const n = verdict.warnings.length
-      return { summary: n ? `accepted with ${n} warning${n > 1 ? 's' : ''}` : 'accepted', result }
+      return { summary: n ? `accepted with ${n} warning${n > 1 ? 's' : ''}` : 'accepted', result, out: { verdict } }
     },
 
     async normalise(ctx, h) {
-      const { info, verdict } = ctx.shared
+      const { info } = ctx.in.probe
+      const { verdict } = ctx.in.validate
       const key = jobKey(ctx.meta.sha256, profile)
       const { dir, jobFile, mezzanine } = jobPaths(work, key)
       await mkdir(dir, { recursive: true })
-      ctx.shared.mezzanine = mezzanine
 
       const prior = await readJob(jobFile)
       if (prior?.status === 'normalised' && (await exists(mezzanine))) {
-        ctx.shared.fps = prior.normalise?.fps
         const bytes = (await stat(mezzanine)).size
-        return { status: 'cached', summary: `already normalised (${key}), ${mb(bytes)}`, result: { key, decisions: prior.normalise, mezzanineBytes: bytes } }
+        return { status: 'cached', summary: `already normalised (${key}), ${mb(bytes)}`, result: { key, decisions: prior.normalise, mezzanineBytes: bytes }, out: { mezzanine, fps: prior.normalise?.fps } }
       }
 
       const record = { jobKey: key, id: ctx.meta.outputId, pipelineVersion: PIPELINE_VERSION, profile: profile.name, source: { file: ctx.meta.name, sha256: ctx.meta.sha256, bytes: info.bytes, info } }
@@ -121,32 +162,30 @@ export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCR
       await writeJob(jobFile, { ...record, status: 'normalised', errors: [], warnings: verdict.warnings, normalise: plan.decisions, mezzanine: 'mezzanine.mkv' })
       const bytes = (await stat(mezzanine)).size
       const d = plan.decisions
-      ctx.shared.fps = d.fps
       const bits = [`${d.fps} fps constant`, d.audio.synthesised ? 'silent audio added' : 'audio kept']
       if (d.tonemapped) bits.push('HDR tonemapped')
       if (d.rotated) bits.push(`rotated ${d.rotated}°`)
-      return { summary: `${bits.join(', ')}, ${mb(bytes)}`, result: { key, decisions: d, mezzanineBytes: bytes } }
+      return { summary: `${bits.join(', ')}, ${mb(bytes)}`, result: { key, decisions: d, mezzanineBytes: bytes }, out: { mezzanine, fps: d.fps } }
     },
 
     async ladder(ctx, h) {
-      const { info } = ctx.shared
-      const { packager: kind, ladderCrf } = await packagingFor(ctx, h)
-      // Even, because the mezzanine's dimensions are (normalise rounds them down).
-      const sourceHeight = Math.floor(info.video.displayHeight / 2) * 2
+      const { info } = ctx.in.probe
+      const { mezzanine, fps } = ctx.in.normalise
+      const { packager: kind, ladderCrf } = packagingOf(ctx)
+      const sourceHeight = evenHeight(info)
       const fixed = selectRungs(sourceHeight)
-      const fallback = (why) => {
-        ctx.shared.ladder = { rungs: fixed, crf: null }
-        return { summary: `${fixed.map((r) => `${r.height}p`).join(', ')} · fixed ladder${why ? ` (${why})` : ''}`, result: { rungs: fixed, fixed: true, reason: why ?? null } }
-      }
+      const fallback = (why) => ({
+        summary: `${fixed.map((r) => `${r.height}p`).join(', ')} · fixed ladder${why ? ` (${why})` : ''}`,
+        result: { rungs: fixed, fixed: true, reason: why ?? null },
+        out: { ladder: { rungs: fixed, crf: null } },
+      })
       // package.sh encodes each rung at its target rate, not at constant quality, so rates measured at a constant quality
       // would be a claim about a different encode.
       if (kind !== 'shaka') return fallback('the ffmpeg packager uses a fixed table')
-      const fps = ctx.shared.fps
-      if (!fps) return fallback('frame rate unknown')
       let probe
       try {
         probe = await measure({
-          mezzanine: ctx.shared.mezzanine,
+          mezzanine,
           duration: info.duration,
           heights: candidateHeights(sourceHeight),
           crf: ladderCrf,
@@ -160,7 +199,6 @@ export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCR
         return fallback('complexity probe failed')
       }
       const plan = planLadder(probe.measured, { aspect: info.video.displayWidth / info.video.displayHeight, fps })
-      ctx.shared.ladder = { rungs: plan.rungs, crf: ladderCrf }
       const lo = plan.rungs[0].kbps
       const hi = plan.rungs[plan.rungs.length - 1].kbps
       return {
@@ -169,17 +207,19 @@ export function createSteps({ profile, work, origin, packageScript = PACKAGE_SCR
           rungs: plan.rungs, class: plan.class, bpp: Number(plan.bpp.toFixed(4)), crf: ladderCrf,
           measured: probe.measured, dropped: plan.dropped, sampledSeconds: Number(probe.seconds.toFixed(1)), fixed: false,
         },
+        out: { ladder: { rungs: plan.rungs, crf: ladderCrf } },
       }
     },
 
     async package(ctx, h) {
       const stage = staging(ctx)
-      const { info, mezzanine } = ctx.shared
-      const { packager: kind, image } = await packagingFor(ctx, h)
+      const { info } = ctx.in.probe
+      const { mezzanine } = ctx.in.normalise
+      const { ladder } = ctx.in.ladder
+      const { packager: kind, image } = packagingOf(ctx)
       await rm(stage, { recursive: true, force: true })
       await mkdir(stage, { recursive: true }) // the container needs it to exist to mount it
-      const sourceHeight = Math.floor(info.video.displayHeight / 2) * 2
-      const ladder = ctx.shared.ladder ?? { rungs: selectRungs(sourceHeight), crf: null }
+      const sourceHeight = evenHeight(info)
       const { cmd, args, env } = packageCommand({
         kind,
         mezzanine,

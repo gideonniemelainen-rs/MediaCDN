@@ -11,7 +11,7 @@ import { mediaPlaylist, parseMediaPlaylist } from '../../shared/src/title-layout
 import { LADDER_CRF } from '../../shared/src/ladder.ts'
 import { DEFAULT_IMAGE } from './packagers.mjs'
 import { createPipelineServer } from './server.mjs'
-import { createSteps } from './steps.mjs'
+import { createUploadPipeline } from './steps.mjs'
 
 const pipeline = fileURLToPath(new URL('..', import.meta.url))
 const ok = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore' }).status === 0
@@ -45,7 +45,7 @@ after(async () => {
 async function start(name, options = {}) {
   const origin = join(root, `${name}-origin`)
   const work = join(root, `${name}-work`)
-  const { server, manager } = await createPipelineServer({ work, origin, profile, steps: createSteps({ profile, work, origin, packager: 'shaka', ...options }) })
+  const { server, manager } = await createPipelineServer({ work, origin, profile, ...createUploadPipeline({ profile, work, origin, packager: 'shaka', ...options }) })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   servers.push({ server })
   const base = `http://127.0.0.1:${server.address().port}/api/pipeline`

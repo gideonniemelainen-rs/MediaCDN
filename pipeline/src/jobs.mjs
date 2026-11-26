@@ -21,9 +21,10 @@ export const publicJob = (job) => {
 /**
  * `onChange(job)` (optional, may be async) is called when a job's state changes, in order per job.
  * It is for history storage: a failure is logged and never affects the job. `queue` is shared with the workflow runs.
- * `handoff` (handoff.mjs) holds the steps to the outputs they declare.
+ * `handoff` (handoff.mjs) holds the steps to the outputs they declare; `context(meta)` (awaited when a job starts, and not
+ * expected to throw) adds what the steps need beyond the job's own meta, such as its packaging settings.
  */
-export async function createJobManager({ work, steps, now = Date.now, onChange, queue = createQueue(), handoff }) {
+export async function createJobManager({ work, steps, now = Date.now, onChange, queue = createQueue(), handoff, context }) {
   const store = await createJobStore({ dir: join(work, 'jobs'), now, onChange })
 
   return {
@@ -38,8 +39,7 @@ export async function createJobManager({ work, steps, now = Date.now, onChange, 
       let job = newJob({ id, meta, now: t })
       job = finishStage(startStage(job, 'upload', upload.startedAt), 'upload', { summary: upload.summary, result: upload.result }, upload.endedAt)
       store.publish(job)
-      const ctx = { meta, shared: {} }
-      queue.add(() => runJob(job, steps, ctx, { emit: store.publish, now, handoff }))
+      queue.add(async () => runJob(job, steps, { meta, ...(await context?.(meta)) }, { emit: store.publish, now, handoff }))
       return job
     },
 
