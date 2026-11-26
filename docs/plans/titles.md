@@ -1,6 +1,6 @@
 # Step 7: Titles, with upload options, S3 publishing and analysis in the app
 
-Status: planned 2026-11-26, decisions settled (listed at the end) except the ones marked **Decide**; nothing built. Seventh step. It replaces the proposal in `title-analysis.md` (kept for its question list) and builds on steps 1-6 (`shared-ladder.md` ... `stage-handoff.md`). Terms are in `CONTEXT.md`.
+Status: planned 2026-11-26, decisions settled (listed at the end); nothing built. Seventh step. It replaces the proposal in `title-analysis.md` (kept for its question list) and builds on steps 1-6 (`shared-ladder.md` ... `stage-handoff.md`). Terms are in `CONTEXT.md`.
 
 ## Why
 
@@ -66,7 +66,7 @@ POST /uploads                  options in a header (the body is the raw file), v
 
 ## Work, in order
 
-Two phases, each ending in something usable; phase B is re-decided after phase A has been used.
+Two phases, each ending in something usable; phase B is re-planned after phase A has been used (it is listed here to show the whole shape, not as a commitment to build it from this text).
 
 **Phase A: upload options and S3 publishing (the owner's immediate ask)**
 1. **Options schema and graph in `shared/`.** `upload-options.ts` with validation, the effective packaging, and `uploadStages(options)`. Pure, tested like `workflows.ts`.
@@ -81,7 +81,8 @@ Two phases, each ending in something usable; phase B is re-decided after phase A
 8. **The Titles page and a Title page** with events and locations.
 9. **Analysis** on the Title page: upload performance, delivery benchmark charts; remove "Open in Player" and `?bench=`.
 10. **Title actions**: publish, benchmark across Deliveries, re-package.
-11. **Docs**: README (the flows, not the scripts), `docs/architecture.md`, `CONTEXT.md` (Title becomes a thing with a page; Upload options; Gate), the manual-check list.
+11. **Retention**: sizes per Title on the Titles page, removal of the kept source and mezzanine (re-packaging then needs a new upload), an explicit delete of the local Title, and a rule for what is kept by default; the details are settled when phase B is planned (see decision 7).
+12. **Docs**: README (the flows, not the scripts), `docs/architecture.md`, `CONTEXT.md` (Title becomes a thing with a page; Upload options; Gate), the manual-check list.
 
 ## Verification
 
@@ -93,12 +94,12 @@ Two phases, each ending in something usable; phase B is re-decided after phase A
 
 - **A job that waits.** The gate is the first place a job outlives its queue turn and holds state in memory only. A restart loses the wait (the job fails as interrupted, the local publish stays). The in-memory outputs and the runner's re-entry are the careful part of item 5.
 - **Disk growth.** Kept sources and mezzanines make re-packaging possible and fill the disk. Retention is not designed; the Titles page is the natural place to show sizes and offer removal, but that is not in this step unless added.
-- **Who may do what.** Uploading is open to any signed-in user; Shaka runs the user's file in a container with no network, and S3 publishing writes to a shared bucket. See **Decide** 2.
-- **Joined Titles are only as good as their ids.** Stream ids carry the Title id with a `-hls`, `-dash` or `live-` decoration; a join by prefix is fragile if a Title id ever ends like one. See **Decide** 1.
-- **Size.** Eleven items; phase A is six and is the first usable result. If phase B's design changes after phase A is used, it is re-planned rather than built from this text.
+- **Who may do what.** Uploading is open to any signed-in user; Shaka runs the user's file in a container with no network, and S3 publishing writes to a shared bucket. See decision 5.
+- **Joined Titles are only as good as their ids.** Stream ids carry the Title id with a `-hls`, `-dash` or `live-` decoration; a join by prefix is fragile if a Title id ever ends like one. See decision 6.
+- **Size.** Twelve items; phase A is six and is the first usable result. If phase B's design changes after phase A is used, it is re-planned rather than built from this text.
 
-## Decide
+## Decisions (2026-11-26, later)
 
-1. **Where do Titles come from?** Derived by joining the existing records (recommended for the first cut: nothing new to keep consistent), or a small `titles` table written when a Title first appears (cleaner joins, one more thing to keep in step with `origin/`).
-2. **Who may use Shaka and publish to S3?** Any signed-in user, or admins only (the other options stay for everyone). The recommendation is admins only for S3 publishing (a shared bucket) and any user for the packager choice, but it is the owner's call.
-3. **Retention.** Leave sources and mezzanines as they are for now (recommended), or design retention and a "remove" action as part of the Titles page.
+5. **Access:** publishing to S3 is admin-only (the option is shown only to admins and refused by the server for anyone else); the packager choice, Shaka included, is for every signed-in user.
+6. **Titles are derived** by joining the existing records for the first cut; no `titles` table.
+7. **Retention is designed in this step**, in phase B (work item 11 below), not left as is. The rule and what "remove" covers are settled when phase B is re-planned: the Titles page shows what each Title keeps on disk (source, mezzanine, packaged files, run reports) and its size, and offers removal of what is not needed to play it (the source and mezzanine), with a Title deleted from the local origin as a separate, explicit action. Deleting from S3 is out: the uploader profile has no DeleteObject by design.
