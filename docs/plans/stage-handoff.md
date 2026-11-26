@@ -1,6 +1,6 @@
 # Step 6: stages hand results to each other through a declared interface
 
-Status: planned 2026-11-26, nothing built. Open decisions are marked **Decide** and listed at the end. Sixth and last of the original six steps (1-5 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md`, `workflows.md`, `gui-pages.md`, all built). A seventh, per-Title analysis, is proposed in `title-analysis.md` and is meant to come after this one. Terms are in `CONTEXT.md`.
+Status: planned 2026-11-26, decisions settled (listed at the end), nothing built. Sixth and last of the original six steps (1-5 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md`, `workflows.md`, `gui-pages.md`, all built). A seventh, per-Title analysis, is proposed in `title-analysis.md` and is meant to come after this one. Terms are in `CONTEXT.md`.
 
 ## Why
 
@@ -55,7 +55,8 @@ steps       return { summary, result, out }; read `ctx.in.normalise.mezzanine`; 
 3. **Move the upload steps.** One stage at a time: `probe`, `validate`, `normalise` (both the cached and the fresh path, from one place), `ladder`, `package`; remove the dead `?? selectRungs` fallback in `package` and the duplicated height; `ladder` stops falling back silently when `fps` is missing (it fails with the hand-off error, or reads the frame rate from the mezzanine; see **Decide** 3). `steps.ladder.test.mjs` is rewritten to hand each stage the outputs it declares, so a stage's inputs are exactly its `READS`.
 4. **Pin the results, then prove the contract end to end.** Before moving anything in item 3, add a golden test that runs the real pipeline on the fixture clip (as `server.e2e.test.mjs` does) and records each stage's `result` keys and types; it must stay green through items 3 and 4. The same run, with the runner's checks on, proves `OUTPUTS` and `READS` match what the steps do.
 5. **Move the workflow steps** (`package-title`, `bench`) the same way; their tests keep passing and gain one for a wrong read.
-6. **Docs.** `docs/architecture.md` and `pipeline/README.md` (the stage interface is now a table), `CONTEXT.md` (**Stage output**: what a stage hands on, as distinct from its `result`, which is what is shown and stored), and a comment in `steps.mjs` pointing at `handoff.mjs`.
+6. **Move `bin/ingest.mjs` onto the stage steps.** The CLI hashes the file, builds the job's `meta` (name, sha256, `outputId` from `--id` or the slug, the source path) and runs `runJob` over the graph up to `normalise` with the real `createSteps` (the stage definitions with `upload` and everything after `normalise` removed, and `needs` filtered to match; a small helper in `stages.mjs`). Its result is read back from the final snapshot: a failed `probe` or `validate` is exit 2 with the same `rejected: CODE message (detail)` lines and the `rejected` record in `job.json`; a failed `normalise` is exit 3 with `failed: E_DECODE_FAILED detail`; a `cached` normalise prints `already normalised, nothing to do` and exits 0; success prints the same `<key>: normalised <id> (<warning codes>) -> <mezzanine>` line. `--work`, `--profile` and `--id` keep working. One difference to accept and document: a re-ingest now probes and validates the file again before reaching the cache hit (it used to return before probing). Tests: `ingest.integration.test.mjs` is the gate and must pass unchanged; add unit tests for the exit-code and message mapping with stub steps.
+7. **Docs.** `docs/architecture.md` and `pipeline/README.md` (the stage interface is now a table), `CONTEXT.md` (**Stage output**: what a stage hands on, as distinct from its `result`, which is what is shown and stored), and a comment in `steps.mjs` pointing at `handoff.mjs`.
 
 ## Verification
 
@@ -67,12 +68,12 @@ steps       return { summary, result, out }; read `ctx.in.normalise.mezzanine`; 
 
 - **The Shaka path is not exercised by the default test run.** `ladder` and `package` behave differently there (measured ladder, container). The golden and the hand-off checks cover the ffmpeg path; the Shaka one needs a Docker run.
 - **A stage that legitimately reads something optional.** Today `ladder` copes with `fps` being absent. The interface should say which reads are required and which optional rather than make everything required; the cached-normalise path is the case to get right.
-- **`bin/ingest.mjs`** repeats probe, validate and normalise. It is a standalone CLI with exit codes 0/2/3 that people and tests use; making it run the real stages through the runner would unify the flow but changes how it reports. See **Decide** 2.
+- **`bin/ingest.mjs`** repeats probe, validate and normalise and is a standalone CLI with exit codes 0/2/3 that people and `ingest.integration.test.mjs` (real ffmpeg, fixtures) use. Moving it onto the stage steps is in scope (decision 2), so its observable behaviour is the thing to keep: exit codes, the stderr lines, the stdout line, and the `job.json` records (including `rejected`, which the server path never writes). See work item 6.
 - **Overlap with step 7.** If step 7 adds stages (an analysis or measurement stage), they declare their reads and outputs in the same table, so doing this first keeps that addition small.
 - **Size.** Seven stages and two workflows, moved one at a time behind the golden test; the risk is not the amount of code but a silent change of behaviour, which is what the golden test and the item order are for.
 
-## Decide
+## Decisions (2026-11-26)
 
-1. **Mechanism.** Outputs keyed by stage id, read through `ctx.in` limited to the stage's ancestry, with declared `OUTPUTS` and `READS` (recommended, above); or keep one shared bag but with declared keys per stage (simpler to move to, does not remove the parallel hazard); or only fix the concrete hazards (dead fallback, duplicated height, packaging memo) and leave `ctx.shared` alone (smallest, leaves the interface a convention).
-2. **`bin/ingest.mjs`.** Leave it as a standalone script (recommended: it is not part of the stage graph, and the hazard it shares is small), or move it onto the same stage steps.
-3. **A missing frame rate in `ladder`.** Fail with the hand-off error (recommended: it can only happen if `normalise` did not record it, which is a bug to see), or re-read it from the mezzanine, or keep the silent fixed-ladder fallback.
+1. **Mechanism: outputs by stage id, read through `ctx.in`**, limited to the stage's ancestry, with declared `OUTPUTS` and `READS` (as in Target shape). The alternatives (a shared bag with declared keys; fixing only the concrete hazards) were declined.
+2. **`bin/ingest.mjs` moves onto the real stage steps** (work item 6), keeping its exit codes, messages and `job.json` records, and accepting that a re-ingest re-probes before it hits the cache.
+3. **A missing frame rate in `ladder` fails with the hand-off error** instead of silently using the fixed table. The cached-normalise path must record `fps` for this to hold, so work item 3 makes both normalise paths produce the same output from one place.
