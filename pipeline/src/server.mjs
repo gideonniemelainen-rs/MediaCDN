@@ -3,6 +3,7 @@
 //   POST /auth/login        {username, password} -> session cookie (and token); /auth/logout, /auth/password
 //   GET  /auth/me           the signed-in user
 //   POST /uploads           raw video body, X-Filename header; starts a job
+//   GET  /capabilities      which packagers can run here and whether S3 publishing is set up (with the reason when not)
 //   GET  /jobs, /jobs/:id   job summaries, one job snapshot (your own; an admin sees all)
 //   GET  /jobs/:id/events   server-sent events: the current snapshot, then every change
 //   GET  /uploads, /uploads/:id   upload history from the database (needs `history`)
@@ -100,7 +101,7 @@ export function ifMatchRevision(header) {
  * `history` is `{ uploads, benchmarks }` (the repos from src/db). With it, every job state change is
  * recorded, and jobs already on disk are recorded once at startup.
  */
-export async function createPipelineServer({ work, origin, profile, steps, handoff, context, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
+export async function createPipelineServer({ work, origin, profile, steps, handoff, context, capabilities, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
   // One queue for uploads and workflow runs: ffmpeg is heavy and a benchmark measures the network, so they take turns.
   const queue = createQueue()
@@ -381,6 +382,14 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
 
       // The graph the UI draws while a file is still uploading, before any job exists.
       if (path === '/stages') return json(res, 200, { stages: STAGES })
+      // What the machine can do for an upload, so the page offers each choice with its reason when it is off. S3 is for admins:
+      // anyone else is told only that it is not for them, not which bucket it would be.
+      if (path === '/capabilities') {
+        if (!capabilities) return json(res, 404, { error: 'not found' })
+        const found = await capabilities.probe()
+        const canPublishToS3 = !auth || user?.role === 'admin'
+        return json(res, 200, { packagers: found.packagers, canPublishToS3, s3: canPublishToS3 ? found.s3 : { available: false, reason: 'only an admin can publish to S3' } })
+      }
       if (path === '/jobs') return json(res, 200, { jobs: manager.list((job) => canSee(user, job)) })
       if (path === '/uploads' || path.startsWith('/uploads/')) return await handleHistory(res, path, url, user)
       const m = /^\/jobs\/([0-9a-f]{8})(\/events)?$/.exec(path)
