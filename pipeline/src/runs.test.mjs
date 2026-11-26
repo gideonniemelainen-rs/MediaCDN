@@ -42,12 +42,13 @@ test('a failing stage fails the run and skips what depends on it', async () => {
   assert.equal(done.stages[0].result.code, 'E_BOOM')
 })
 
-test('the steps get the params, a run directory that exists, and shared state across stages', async () => {
+test('the steps get the params and a run directory that exists, and hand results on through the declared tables', async () => {
   const seen = {}
   const wf = {
+    handoff: { outputs: { run: ['x'] }, reads: { report: { run: ['x'] } } },
     steps: ({ params, dryRun }) => ({
-      run: async (ctx) => { seen.params = ctx.params; seen.dryRun = dryRun; seen.dir = ctx.dir; seen.exists = existsSync(ctx.dir); ctx.shared.x = 7; writeFileSync(join(ctx.dir, 'report.json'), '{}') },
-      report: async (ctx) => { seen.shared = ctx.shared.x },
+      run: async (ctx) => { seen.params = ctx.params; seen.dryRun = dryRun; seen.dir = ctx.dir; seen.exists = existsSync(ctx.dir); writeFileSync(join(ctx.dir, 'report.json'), '{}'); return { out: { x: 7 } } },
+      report: async (ctx) => { seen.handedOn = ctx.in.run.x },
     }),
   }
   const m = await createRunManager({ work: dirOf('c'), workflows: { bench: wf }, newId: ids })
@@ -56,8 +57,9 @@ test('the steps get the params, a run directory that exists, and shared state ac
   assert.deepEqual(seen.params, { slug: 'bbb' })
   assert.equal(seen.exists, true)
   assert.match(seen.dir, new RegExp(`runs/${job.id}$`))
-  assert.equal(seen.shared, 7)
+  assert.equal(seen.handedOn, 7)
   assert.equal(readFileSync(join(seen.dir, 'report.json'), 'utf8'), '{}')
+  assert.equal('shared' in seen, false)
 })
 
 test('a gated workflow without confirm is the dry run, with its own stages', async () => {

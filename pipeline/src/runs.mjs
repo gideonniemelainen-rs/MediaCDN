@@ -103,7 +103,7 @@ export async function createRunManager({ work, workflows, queue = createQueue(),
           // A workflow that cannot even build its steps must fail the run where it can be seen, not leave it queued for ever.
           steps = Object.fromEntries(stages.map((st) => [st.id, async () => { throw e }]))
         }
-        return runJob(job, steps, { meta, params, dir: runDir, shared: {} }, { emit: store.publish, now, handoff: tables && createHandoff({ stages, ...tables }) })
+        return runJob(job, steps, { meta, params, dir: runDir }, { emit: store.publish, now, handoff: tables && createHandoff({ stages, ...tables }) })
       })
       return job
     },

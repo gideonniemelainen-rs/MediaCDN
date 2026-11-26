@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { DASH_MANIFEST, HLS_MASTER, isTitleFile } from '../../../shared/src/title-layout.ts'
 import { WORKFLOWS, validateParams } from '../../../shared/src/workflows.ts'
+import { createHandoff } from '../handoff.mjs'
 import { createRunManager } from '../runs.mjs'
 import { createWorkflows } from './index.mjs'
 import { spawnStage } from './spawn.mjs'
@@ -58,6 +59,17 @@ test('every runnable workflow in the registry has an implementation with a step 
       assert.ok(impl[wf.id], `${wf.id} is implemented`)
       const steps = impl[wf.id].steps({ params: {}, dryRun: false })
       for (const s of wf.stages) assert.equal(typeof steps[s.id], 'function', `${wf.id}: a step for ${s.id}`)
+    }
+  }
+})
+
+test('every workflow\'s hand-off tables fit its stages, the dry-run list of a gated one included, and a guide has none', () => {
+  const impl = createWorkflows({ root: standIn() })
+  for (const wf of Object.values(WORKFLOWS)) {
+    if (wf.kind !== 'run') continue
+    assert.ok(impl[wf.id].handoff, `${wf.id} declares what its stages hand on, even if nothing`)
+    for (const stages of wf.dryRunStages ? [wf.stages, wf.dryRunStages] : [wf.stages]) {
+      assert.doesNotThrow(() => createHandoff({ stages, ...impl[wf.id].handoff }), wf.id)
     }
   }
 })

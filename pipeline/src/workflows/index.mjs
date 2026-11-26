@@ -13,6 +13,9 @@ import { spawnStage } from './spawn.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 
+// What each workflow's stages hand to each other (see ../handoff.mjs); the stages themselves are in shared/src/workflows.ts.
+const NOTHING = { outputs: {}, reads: {} }
+
 const lastLine = (lines, fallback) => [...lines].reverse().find((l) => l.trim())?.trim() ?? fallback
 const exists = (p) => stat(p).then(() => true, () => false)
 
@@ -38,6 +41,7 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
 
   return {
     'probe-sources': {
+      handoff: NOTHING,
       steps: ({ params }) => ({
         async probe(_ctx, h) {
           const { lines } = await run('scripts/probe-sources.mjs', [params.origin], h)
@@ -47,6 +51,7 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     },
 
     'fetch-sources': {
+      handoff: NOTHING,
       steps: ({ params }) => ({
         async fetch(_ctx, h) {
           const ids = params.ids ?? []
@@ -61,6 +66,10 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     },
 
     'package-title': {
+      handoff: {
+        outputs: { probe: ['rungs'], package: ['stage'] },
+        reads: { package: { probe: ['rungs'] }, verify: { package: ['stage'] } },
+      },
       steps: ({ params }) => {
         const id = params.id
         const input = join(mediaDir, `${id}.mp4`)
@@ -69,13 +78,11 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
             if (!(await exists(input))) throw new StageError('E_NO_SOURCE', `${input} not found; run "Fetch sources" first`)
             const height = sourceHeight(input)
             const rungs = selectRungs(height, { quick: params.quick })
-            ctx.shared.rungs = rungs
-            return { summary: `${height}p source, ${rungs.map((r) => `${r.height}p`).join(', ')}`, result: { height, rungs } }
+            return { summary: `${height}p source, ${rungs.map((r) => `${r.height}p`).join(', ')}`, result: { height, rungs }, out: { rungs } }
           },
           // Packaged beside the Title and swapped in once it verifies, so a failed run leaves the old Title in place.
           async package(ctx, h) {
             const stage = join(originDir, `.tmp-run-${ctx.meta.workflow}-${id}`)
-            ctx.shared.stage = stage
             await rm(stage, { recursive: true, force: true })
             try {
               await run('scripts/package-title.mjs', [id, ...(params.quick ? ['--quick'] : [])], h, { INPUT: input, OUT: stage })
@@ -83,10 +90,10 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
               await rm(stage, { recursive: true, force: true })
               throw e
             }
-            return { summary: `${ctx.shared.rungs.length} rungs written` }
+            return { summary: `${ctx.in.probe.rungs.length} rungs written`, out: { stage } }
           },
           async verify(ctx) {
-            const { stage } = ctx.shared
+            const { stage } = ctx.in.package
             const result = await verifyTitleDir(stage, id)
             if (!result.ok) {
               await rm(stage, { recursive: true, force: true })
@@ -102,6 +109,7 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     },
 
     'make-ads': {
+      handoff: NOTHING,
       steps: ({ params }) => ({
         async make(_ctx, h) {
           const { lines } = await run('scripts/make-ads.mjs', params.ids ?? [], h)
@@ -111,6 +119,7 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     },
 
     'smoke-origin': {
+      handoff: NOTHING,
       steps: ({ params }) => ({
         async smoke(_ctx, h) {
           const { lines } = await run('tools/smoke-origin.mjs', params.slug ? [params.slug] : [], h)
@@ -120,21 +129,21 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     },
 
     bench: {
+      handoff: { outputs: { run: ['report'] }, reads: { report: { run: ['report'] } } },
       steps: ({ params }) => ({
         async run(ctx, h) {
           const rates = JSON.parse(await readFile(script('bench/rates.json'), 'utf8'))
           const targets = parseTargets(params.targets)
           const report = await bench({ targets, slug: params.slug, rounds: params.rounds, segments: params.segments, rates, originDir }, { log: h.log, progress: h.progress })
-          ctx.shared.report = report
           const lines = summaryLines(report)
           lines.forEach((l) => h.log(l))
-          return { summary: `${targets.length} targets, ${params.rounds} rounds of ${report.config.segments} segments`, result: { lines } }
+          return { summary: `${targets.length} targets, ${params.rounds} rounds of ${report.config.segments} segments`, result: { lines }, out: { report } }
         },
         // The report belongs to the run (work/runs/<id>/report.json); bench/report.json stays the CLI's output.
         async report(ctx) {
           const file = join(ctx.dir, 'report.json')
           await mkdir(ctx.dir, { recursive: true })
-          const text = JSON.stringify(ctx.shared.report, null, 2) + '\n'
+          const text = JSON.stringify(ctx.in.run.report, null, 2) + '\n'
           await writeFile(file, text)
           return { summary: 'report.json', result: { file: 'report.json', bytes: text.length } }
         },
@@ -145,6 +154,7 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     // successful dry run (the run manager checks it). The steps below are chosen by `dryRun`, so the dry run's steps cannot
     // pass --go however they are called.
     'upload-s3': {
+      handoff: NOTHING,
       steps: ({ params, dryRun }) => {
         const e = awsEnv(params.bucket)
         if (dryRun) {
@@ -170,6 +180,7 @@ export function createWorkflows({ root = REPO, mediaDir = join(root, 'media/src'
     },
 
     'rebuild-s3-index': {
+      handoff: NOTHING,
       steps: ({ params, dryRun }) => {
         const e = awsEnv(params.bucket)
         if (dryRun) {
