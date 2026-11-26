@@ -2,7 +2,8 @@
 // Upload server for the local pipeline: accepts a video, runs it through probe, validate,
 // normalise, package, verify and publish, and streams job progress to the /upload/ page.
 // usage: node pipeline/bin/serve.mjs [--port 8790] [--work dir] [--origin dir]
-// env:   PIPELINE_ALLOWED_ORIGINS=http://localhost:5173,...  (browser origins allowed to call it)
+// env:   (any of these can instead be set in .env.local at the repository root, which git ignores)
+//        PIPELINE_ALLOWED_ORIGINS=http://localhost:5173,...  (browser origins allowed to call it)
 //        S3_BUCKET=<bucket>  (the default bucket of the S3 workflows; the AWS profile comes from the host)
 //        DATABASE_URL=postgres://...  (default: the compose db; start it with docker compose -f pipeline/compose.yaml up -d db)
 import { readFile } from 'node:fs/promises'
@@ -10,6 +11,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkDb, createPool } from '../src/db/pool.mjs'
 import { migrate } from '../src/db/migrate.mjs'
+import { loadEnvLocal } from '../src/env-file.mjs'
 import { createCapabilities } from '../src/capabilities.mjs'
 import { createBenchmarks } from '../src/db/benchmarks.mjs'
 import { createRuns } from '../src/db/runs.mjs'
@@ -22,6 +24,9 @@ import { createUploadPipeline } from '../src/steps.mjs'
 import { createWorkflows } from '../src/workflows/index.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+// Machine-specific settings (S3_BUCKET and the like) from .env.local at the repository root; the environment still wins.
+const fromFile = loadEnvLocal(resolve(root, '..'))
+if (fromFile.length) console.log(`read ${fromFile.join(', ')} from .env.local`)
 const opts = { port: 8790, work: join(root, 'work'), origin: resolve(root, '../origin') }
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
