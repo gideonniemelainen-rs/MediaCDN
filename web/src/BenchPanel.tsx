@@ -1,47 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { isReport, loadRunReport, type BenchReport } from './benchReport'
 
-// Shape written by tools/bench.mjs (bench/report.json).
-interface Stat { n: number; p50: number; p95: number; p99: number; mean: number }
-interface TargetResult {
-  requests: number
-  errors: number
-  bytes: number
-  ttfbMs: Stat
-  segmentMs: Stat
-  segmentMbps: number
-  hitRatio: number | null
-}
-interface Scenario {
-  label: string
-  viewsPerMonth: number
-  gbPerMonth: number
-  direct: number
-  cdn: number
-  delta: number
-}
-export interface BenchReport {
-  generatedAt: string
-  config: { slug: string; rung: string; segments: number; rounds: number; targets: { name: string; base: string }[] }
-  results: Record<string, TargetResult>
-  cost: {
-    assumptions: { hitRatio: number; hitRatioSource: string; note: string }
-    scenarios: Scenario[]
-    breakEvenGbPerMonth: number | null
-    ratesNote: string
-  }
-}
+export type { BenchReport }
 
 const f = (v: number | null | undefined, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? '-' : v.toFixed(d))
 const usd = (v: number) => `$${v < 1 ? v.toFixed(3) : v.toFixed(2)}`
 
-function isReport(x: unknown): x is BenchReport {
-  const r = x as BenchReport | null
-  return !!r && typeof r === 'object' && !!r.results && !!r.config && !!r.cost
-}
-
-export function BenchPanel() {
+/** `runId`: show the report that benchmark run saved (the page was opened with /?bench=<run id>), instead of waiting for a file. */
+export function BenchPanel({ runId }: { runId?: string }) {
   const [report, setReport] = useState<BenchReport | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [source, setSource] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!runId) return
+    let current = true
+    loadRunReport(runId).then(
+      (r) => { if (current) { setReport(r); setError(null); setSource(`run ${runId}`) } },
+      (e) => { if (current) { setReport(null); setError(e instanceof Error ? e.message : String(e)) } },
+    )
+    return () => { current = false }
+  }, [runId])
 
   async function onFile(file: File | undefined) {
     if (!file) return
@@ -50,6 +29,7 @@ export function BenchPanel() {
       if (!isReport(json)) throw new Error('not a bench report (expected results, config and cost)')
       setReport(json)
       setError(null)
+      setSource(file.name)
     } catch (e) {
       setReport(null)
       setError(e instanceof Error ? e.message : String(e))
@@ -66,7 +46,7 @@ export function BenchPanel() {
         </label>
         {report && (
           <span>
-            {report.config.slug} / {report.config.rung}, {report.config.rounds} rounds x {report.config.segments} segments,{' '}
+            {source && <>{source}: </>}{report.config.slug} / {report.config.rung}, {report.config.rounds} rounds x {report.config.segments} segments,{' '}
             {new Date(report.generatedAt).toLocaleString()}
           </span>
         )}
