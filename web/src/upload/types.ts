@@ -23,13 +23,25 @@ export interface StageDef {
   needs: string[]
 }
 
-export interface Job {
+/** A job snapshot. `M` is what the job carries about itself: an upload's file, or a workflow run's parameters. */
+export interface Job<M = UploadMeta> {
   id: string
   status: JobStatus
   createdAt: number
-  meta: { uploadId: string; name: string; bytes: number; sha256: string; outputId: string }
+  meta: M
   stages: Stage[]
 }
+
+export interface UploadMeta { uploadId: string; name: string; bytes: number; sha256: string; outputId: string }
+
+/** What a workflow run carries (pipeline/src/runs.mjs); the owner id is never sent. */
+export interface RunMeta {
+  workflow: string
+  name: string
+  params: Record<string, unknown>
+  dryRun: boolean
+}
+export type Run = Job<RunMeta>
 
 export interface JobSummary {
   id: string

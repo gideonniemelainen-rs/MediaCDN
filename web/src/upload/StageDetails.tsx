@@ -4,7 +4,7 @@ import type {
   LadderResult, NormaliseResult, PackageResult, ProbeResult, PublishResult, Stage, UploadResult, ValidateResult, VerifyResult,
 } from './types'
 
-function Rows({ rows }: { rows: [string, ReactNode][] }) {
+export function Rows({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="kv">
       {rows.map(([k, v]) => (
@@ -126,7 +126,7 @@ function Package({ r }: { r: PackageResult }) {
   )
 }
 
-function Verify({ r }: { r: VerifyResult }) {
+export function Verify({ r }: { r: VerifyResult }) {
   return (
     <ul className="checks">
       {r.checks.map((c) => (
@@ -168,8 +168,12 @@ function Result({ stage }: { stage: Stage }) {
   }
 }
 
-/** The selected stage's outcome: what it decided, what it found, and the tail of its log. */
-export function StageDetails({ stage, now }: { stage: Stage; now: number }) {
+/**
+ * The selected stage's outcome: what it decided, what it found, and the tail of its log. The result panel is the upload
+ * pipeline's (keyed by its stage ids) unless `result` is given: a workflow run's stages reuse names like `probe` and
+ * `package` for other things, so a run passes its own.
+ */
+export function StageDetails({ stage, now, result }: { stage: Stage; now: number; result?: ReactNode }) {
   const t = stageElapsed(stage, now)
   const failure = stage.status === 'failed' ? (stage.result as { code?: string } | null)?.code : undefined
   // A failed validate lists its errors below, so repeating the first one as the summary says it twice.
@@ -185,7 +189,7 @@ export function StageDetails({ stage, now }: { stage: Stage; now: number }) {
       {stage.summary && !errorsListed && <p className={stage.status === 'failed' ? 'note bad' : 'summary'}>{failure && <code>{failure}</code>} {stage.summary}</p>}
       {stage.status === 'queued' && <p className="muted">Waiting for earlier stages.</p>}
       {stage.status === 'skipped' && <p className="muted">Skipped because an earlier stage failed.</p>}
-      <Result stage={stage} />
+      {result === undefined ? <Result stage={stage} /> : result}
       {stage.log.length > 0 && <pre className="log" aria-label="Log">{stage.log.join('\n')}</pre>}
     </section>
   )

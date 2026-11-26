@@ -46,18 +46,22 @@ export function uploadFile(file: File, onProgress: (loaded: number, total: numbe
 }
 
 /**
- * Follows a job over server-sent events. The server sends the current snapshot first, so a reload
- * or a reconnect recovers state. Returns a function that stops watching.
+ * Follows a stream of snapshots over server-sent events (a job, or a workflow run: both send the whole snapshot on every
+ * change). The server sends the current one first, so a reload or a reconnect recovers state. Returns a function that stops watching.
  */
-export function watchJob(id: string, onSnapshot: (job: Job) => void, onConnection: (live: boolean) => void): () => void {
-  const es = new EventSource(`${BASE}/jobs/${id}/events`)
+export function watchSnapshots<T>(path: string, onSnapshot: (snapshot: T) => void, onConnection: (live: boolean) => void): () => void {
+  const es = new EventSource(`${BASE}${path}`)
   es.onopen = () => onConnection(true)
   es.onerror = () => onConnection(false)
   es.onmessage = (e) => {
     onConnection(true)
-    onSnapshot(JSON.parse(e.data) as Job)
+    onSnapshot(JSON.parse(e.data) as T)
   }
-  // The job finished: stop, or the browser would reconnect and replay it forever.
+  // It finished: stop, or the browser would reconnect and replay it forever.
   es.addEventListener('done', () => es.close())
   return () => es.close()
 }
+
+/** Follows one upload job. */
+export const watchJob = (id: string, onSnapshot: (job: Job) => void, onConnection: (live: boolean) => void) =>
+  watchSnapshots<Job>(`/jobs/${id}/events`, onSnapshot, onConnection)
