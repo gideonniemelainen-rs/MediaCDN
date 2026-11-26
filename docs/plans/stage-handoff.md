@@ -1,6 +1,6 @@
 # Step 6: stages hand results to each other through a declared interface
 
-Status: planned 2026-11-26, decisions settled (listed at the end), nothing built. Sixth and last of the original six steps (1-5 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md`, `workflows.md`, `gui-pages.md`, all built). A seventh, per-Title analysis, is proposed in `title-analysis.md` and is meant to come after this one. Terms are in `CONTEXT.md`.
+Status: planned 2026-11-26, decisions settled (listed at the end). Item 1 done 2026-11-26 (`pipeline/src/handoff.mjs`: `createHandoff({ stages, outputs, reads })` checks the tables against the graph when made and gives `inputsFor` (a read-only `ctx.in` that throws `E_HANDOFF` naming reader and key for an undeclared read, a stage that produced nothing, or any write) and `checkOutput` (exactly the declared keys, each with a value); the mechanism is generic and each graph's tables live next to its steps, not in `handoff.mjs`; 11 tests; reads are all required, since decision 3 left no optional read). Items 2-7 not started. Sixth and last of the original six steps (1-5 are `shared-ladder.md`, `title-layout.md`, `settings-and-deliveries.md`, `workflows.md`, `gui-pages.md`, all built). A seventh, per-Title analysis, is proposed in `title-analysis.md` and is meant to come after this one. Terms are in `CONTEXT.md`.
 
 ## Why
 
