@@ -30,6 +30,7 @@ describe('TitleTable', () => {
 describe('TitleOverview', () => {
   const detail: TitleDetail = {
     ...upload,
+    kept: { present: false },
     events: [
       { type: 'benchmark', id: 'b1', at: NOW - 1000, owner: 'pat', deliveries: ['local', 's3-near'] },
       { type: 'upload', id: 'u1', at: NOW - 86_400_000, status: 'success', owner: 'pat', name: 'clip.mov', durationMs: 4200, options: { packager: 'shaka', publishToS3: true }, s3: true },

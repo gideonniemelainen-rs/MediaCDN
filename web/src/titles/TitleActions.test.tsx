@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Run } from '../upload/types'
-import { BenchmarkCard, PublishCard, RunStatus } from './TitleActions'
+import { DEFAULT_UPLOAD_OPTIONS } from '@shared/upload-options.ts'
+import { BenchmarkCard, JobProgress, PublishCard, RepackageCard, RunStatus } from './TitleActions'
 
 const noop = () => {}
 const run = (over: Partial<Run> = {}, dryRun = true): Run => ({
@@ -63,5 +64,39 @@ describe('RunStatus', () => {
     expect(html).toContain('dry run')
     expect(html).toContain('Plan')
     expect(html).toContain('reconnecting')
+  })
+})
+
+describe('RepackageCard', () => {
+  const base = { caps: null, options: DEFAULT_UPLOAD_OPTIONS, onChange: noop, job: null, live: true, busy: false, message: null, onStart: noop }
+  it('offers the upload\'s packaging choices for a Title that has a kept file', () => {
+    const html = renderToStaticMarkup(<RepackageCard {...base} kept={{ present: true, name: 'clip.mov', bytes: 5_000_000 }} />)
+    expect(html).toContain('Package again')
+    expect(html).toContain('clip.mov')
+    expect(html).toContain('Shaka Packager')
+    expect(html).toContain('>Start<')
+  })
+  it('says why there is nothing to package again from', () => {
+    const html = renderToStaticMarkup(<RepackageCard {...base} kept={{ present: false }} />)
+    expect(html).toContain('No uploaded file is kept for this Title')
+    expect(html).not.toContain('Shaka Packager')
+  })
+  it('shows a refusal, and the job it started', () => {
+    const job = { id: 'abcd1234', status: 'awaiting', createdAt: 1, meta: {}, stages: [{ id: 's3-review', label: 'Review', status: 'awaiting', summary: '12 files', needs: [] }] }
+    const html = renderToStaticMarkup(<RepackageCard {...base} kept={{ present: true, name: 'c', bytes: null }} message={{ tone: 'bad', text: 'this Title is being packaged' }} job={job as never} />)
+    expect(html).toContain('this Title is being packaged')
+    expect(html).toContain('abcd1234')
+    expect(html).toContain('waiting for your Confirm')
+    expect(html).toContain('href="/upload/"')
+  })
+})
+
+describe('JobProgress', () => {
+  it('lists the stages without a gate notice when nothing waits', () => {
+    const job = { id: 'abcd1234', status: 'running', createdAt: 1, meta: {}, stages: [{ id: 'probe', label: 'Probe', status: 'running', summary: null, needs: [] }] }
+    const html = renderToStaticMarkup(<JobProgress job={job as never} live={false} />)
+    expect(html).toContain('Probe')
+    expect(html).toContain('reconnecting')
+    expect(html).not.toContain('Confirm')
   })
 })

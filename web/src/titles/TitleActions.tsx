@@ -1,13 +1,19 @@
+import { DEFAULT_UPLOAD_OPTIONS, type UploadOptions } from '@shared/upload-options.ts'
 import type { Params } from '@shared/workflows.ts'
 import { useEffect, useState } from 'react'
 import { INDEXED_DELIVERIES, deliveryBase, isEnabled } from '../deliveries'
 import { loadIndex, streamsFor } from '../indexStore'
-import type { Run } from '../upload/types'
+import { fetchCapabilities } from '../upload/api'
+import { useJob } from '../upload/hooks'
+import { OptionsPanel } from '../upload/OptionsPanel'
+import { repair, type Capabilities } from '../upload/options'
+import type { Job, Run } from '../upload/types'
 import { activeStageId, describeStage, statusWord } from '../upload/format'
 import { startRun, WorkflowError } from '../workflows/api'
 import { confirmMessage, confirmState, type ConfirmState } from '../workflows/confirm'
 import { RunResult } from '../workflows/RunResult'
 import { useRun } from '../workflows/useRun'
+import { repackageTitle } from './api'
 import { benchProblem, benchTargets, publishProblem, type BenchTargets, type DeliveryOffer } from './actions'
 import type { TitleDetail } from './types'
 
@@ -108,6 +114,51 @@ export function BenchmarkCard({ problem, targets, run, live, now, busy, message,
   )
 }
 
+/** The job a re-package started: its status and stages, and what to do if it is waiting for a person. */
+export function JobProgress({ job, live }: { job: Job; live: boolean }) {
+  return (
+    <div className="run-status">
+      <p>
+        <span className={`pill ${job.status}`}>{job.status}</span> <code>{job.id}</code>
+        {!live && <span className="muted"> reconnecting…</span>}
+      </p>
+      <ol className="run-stages">
+        {job.stages.map((s) => (
+          <li key={s.id}>
+            <span className="muted">{statusWord(s.status)}</span> {s.label}
+            {s.summary && <span className="muted"> · {s.summary}</span>}
+          </li>
+        ))}
+      </ol>
+      {job.status === 'awaiting' && <p className="notice">It is waiting for your Confirm before anything is uploaded to S3. Answer it on the <a href="/upload/">Upload page</a>.</p>}
+    </div>
+  )
+}
+
+/** Package the Title again from the upload kept for it, with the packager and S3 choices of an upload. */
+export function RepackageCard({ kept, caps, options, onChange, job, live, busy, message, onStart }: {
+  kept: TitleDetail['kept']
+  caps: Capabilities | null
+  options: UploadOptions
+  onChange: (o: UploadOptions) => void
+  job: Job | null
+  live: boolean
+  busy: boolean
+  message: Message
+  onStart: () => void
+}) {
+  const problem = kept.present ? null : 'No uploaded file is kept for this Title, so it cannot be packaged again. Upload it again to change how it is packaged.'
+  return (
+    <ActionCard title="Package again" summary="Runs the whole upload pipeline again on the file that was uploaded, with the choices below, and replaces this Title's local files when it publishes. The normalised intermediate is reused when it is still there." problem={problem}>
+      {kept.present && (
+        <OptionsPanel file={{ name: kept.name, size: kept.bytes ?? 0 }} options={options} onChange={onChange} caps={caps} onStart={onStart} onCancel={() => onChange(DEFAULT_UPLOAD_OPTIONS)} />
+      )}
+      {(busy || message) && <p className={message?.tone === 'bad' ? 'error' : 'muted'} role="status">{busy ? 'Starting…' : message?.text}</p>}
+      {job && <JobProgress job={job} live={live} />}
+    </ActionCard>
+  )
+}
+
 /** What each Delivery offers of this Title: the indexes are loaded (once each) and read. */
 async function gatherOffers(titleId: string): Promise<DeliveryOffer[]> {
   await Promise.all(INDEXED_DELIVERIES.filter(isEnabled).map((d) => loadIndex(d).catch(() => {})))
@@ -121,8 +172,11 @@ async function gatherOffers(titleId: string): Promise<DeliveryOffer[]> {
 
 const failure = (e: unknown): { tone: 'bad'; text: string } => ({ tone: 'bad', text: e instanceof WorkflowError ? e.message : e instanceof Error ? e.message : String(e) })
 
-/** The actions on a Title, for an admin (the workflows behind them are admin only). */
-export function TitleActions({ title, onSeeAnalysis }: { title: TitleDetail; onSeeAnalysis: () => void }) {
+/**
+ * The actions on a Title. Publish and Benchmark are the workflows, which are admin only; packaging again is an upload, so it is
+ * for whoever may see the Title (S3 stays for admins, as for any upload).
+ */
+export function TitleActions({ title, isAdmin, onSeeAnalysis }: { title: TitleDetail; isAdmin: boolean; onSeeAnalysis: () => void }) {
   const [offers, setOffers] = useState<DeliveryOffer[] | null>(null)
   const [pubId, setPubId] = useState<string | null>(null)
   const [benchId, setBenchId] = useState<string | null>(null)
@@ -131,6 +185,12 @@ export function TitleActions({ title, onSeeAnalysis }: { title: TitleDetail; onS
   const [pubMessage, setPubMessage] = useState<Message>(null)
   const [benchMessage, setBenchMessage] = useState<Message>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [caps, setCaps] = useState<Capabilities | null>(null)
+  const [options, setOptions] = useState<UploadOptions>(DEFAULT_UPLOAD_OPTIONS)
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [repackBusy, setRepackBusy] = useState(false)
+  const [repackMessage, setRepackMessage] = useState<Message>(null)
+  const { job, live: jobLive } = useJob(jobId)
   const pub = useRun(pubId)
   const bench = useRun(benchId)
   const active = pub.run?.status === 'running' || pub.run?.status === 'queued' || bench.run?.status === 'running' || bench.run?.status === 'queued'
@@ -142,6 +202,13 @@ export function TitleActions({ title, onSeeAnalysis }: { title: TitleDetail; onS
       current = false
     }
   }, [title.id])
+  useEffect(() => {
+    let current = true
+    fetchCapabilities().then((c) => current && setCaps(c), () => {})
+    return () => {
+      current = false
+    }
+  }, [])
   // A countdown on a dry run's validity needs a clock; nothing else does.
   useEffect(() => {
     if (pub.run?.status !== 'success') return
@@ -168,32 +235,49 @@ export function TitleActions({ title, onSeeAnalysis }: { title: TitleDetail; onS
     }
   }
 
+  async function repackage() {
+    setRepackBusy(true)
+    setRepackMessage(null)
+    try {
+      setJobId(await repackageTitle(title.id, repair(options, caps)))
+    } catch (e) {
+      setRepackMessage(failure(e))
+    } finally {
+      setRepackBusy(false)
+    }
+  }
+
   return (
     <>
       <h2>Actions</h2>
-      {active && <p className="muted">Uploads and runs go one at a time, so a run may wait for the one before it.</p>}
-      <PublishCard
-        problem={publishProblem(title.local.present)}
-        run={pub.run}
-        live={pub.live}
-        now={now}
-        busy={busy}
-        message={pubMessage}
-        confirm={confirm}
-        onDryRun={() => void start('upload-s3', { slug: title.id }, setPubId, setPubMessage)}
-        onConfirm={() => dry && void start('upload-s3', { ...(dry.meta.params as Params), confirm: dry.id }, setPubId, setPubMessage, dry.id)}
-      />
-      <BenchmarkCard
-        problem={targets ? benchProblem(title.local.present, targets) : title.local.present ? null : benchProblem(false, { targets: [], skipped: [] })}
-        targets={targets}
-        run={bench.run}
-        live={bench.live}
-        now={now}
-        busy={busy}
-        message={benchMessage}
-        onRun={() => targets && void start('bench', { slug: title.id, targets: targets.targets }, setBenchId, setBenchMessage)}
-        onSeeAnalysis={onSeeAnalysis}
-      />
+      <RepackageCard kept={title.kept} caps={caps} options={options} onChange={setOptions} job={job} live={jobLive} busy={repackBusy} message={repackMessage} onStart={() => void repackage()} />
+      {isAdmin && (
+        <>
+          {active && <p className="muted">Uploads and runs go one at a time, so a run may wait for the one before it.</p>}
+          <PublishCard
+            problem={publishProblem(title.local.present)}
+            run={pub.run}
+            live={pub.live}
+            now={now}
+            busy={busy}
+            message={pubMessage}
+            confirm={confirm}
+            onDryRun={() => void start('upload-s3', { slug: title.id }, setPubId, setPubMessage)}
+            onConfirm={() => dry && void start('upload-s3', { ...(dry.meta.params as Params), confirm: dry.id }, setPubId, setPubMessage, dry.id)}
+          />
+          <BenchmarkCard
+            problem={targets ? benchProblem(title.local.present, targets) : title.local.present ? null : benchProblem(false, { targets: [], skipped: [] })}
+            targets={targets}
+            run={bench.run}
+            live={bench.live}
+            now={now}
+            busy={busy}
+            message={benchMessage}
+            onRun={() => targets && void start('bench', { slug: title.id, targets: targets.targets }, setBenchId, setBenchMessage)}
+            onSeeAnalysis={onSeeAnalysis}
+          />
+        </>
+      )}
     </>
   )
 }

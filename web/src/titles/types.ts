@@ -46,6 +46,8 @@ export type TitleEvent = UploadEvent | RunEvent | BenchmarkEvent
 
 export interface TitleDetail extends TitleSummary {
   events: TitleEvent[]
+  /** The uploaded file this Title can be packaged again from, when one is kept. */
+  kept: { present: false } | { present: true; name: string; bytes: number | null }
 }
 
 // GET /titles/:id/analysis

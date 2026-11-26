@@ -165,7 +165,7 @@ function TitleView({ id, now, isAdmin }: { id: string; now: number; isAdmin: boo
             {tab === 'overview' ? (
               <>
                 <TitleOverview title={result.value} now={now} />
-                {isAdmin && <TitleActions title={result.value} onSeeAnalysis={() => setTab('delivery')} />}
+                <TitleActions title={result.value} isAdmin={isAdmin} onSeeAnalysis={() => setTab('delivery')} />
               </>
             ) : (
               <AnalysisTab id={id} kind={tab} now={now} />

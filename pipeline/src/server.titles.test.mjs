@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
@@ -79,5 +79,67 @@ describe('GET /titles', { skip: !db && SKIP }, () => {
   test('a server with no Titles module answers 404', async () => {
     const base = await listen({ work: join(root, 'work2'), origin: join(root, 'origin') })
     assert.equal((await fetch(`${base}/titles`)).status, 404)
+  })
+
+  test('re-packaging starts an upload job on the kept file, and only for someone who may', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pipeline-repackage-'))
+    const work = join(dir, 'work')
+    const origin = join(dir, 'origin')
+    await mkdir(join(origin, 'mine'), { recursive: true })
+    await writeFile(join(origin, 'mine', 'master.m3u8'), '#EXTM3U')
+    await mkdir(join(origin, 'bbb'), { recursive: true })
+    await writeFile(join(origin, 'bbb', 'master.m3u8'), '#EXTM3U')
+    await mkdir(join(work, 'uploads', 'aaaa0001'), { recursive: true })
+    await writeFile(join(work, 'uploads', 'aaaa0001', 'source.mov'), 'the video')
+
+    await db.pool.query('TRUNCATE users CASCADE')
+    const users = createUsers(db.pool)
+    await users.create({ username: 'admin', password: 'adminpass1', role: 'admin' })
+    const pat = await users.create({ username: 'pat', password: 'patpass12' })
+    await users.create({ username: 'sam', password: 'sampass12' })
+    const stages = [{ id: 'publish', label: 'Publish', needs: [] }]
+    let finished = newJob({ id: 'aaaa0001', meta: { name: 'mine.mov', userId: pat.id, outputId: 'mine', bytes: 9, sha256: 'ab'.repeat(32) }, now: 1_000_000, stages })
+    finished = { ...finished, status: 'success' }
+    await createUploads(db.pool).upsert(finished)
+
+    let release
+    const held = new Promise((r) => (release = r))
+    const quick = async () => ({ summary: 'ok' })
+    const steps = { probe: async () => (await held, { summary: 'ok', out: { info: {} } }), validate: quick, normalise: quick, ladder: quick, package: quick, verify: quick, publish: quick }
+    const auth = { users, sessions: createSessions(db.pool), limiter: createRateLimiter({ limit: 50 }), dbStatus: async () => null }
+    const base = await listen({ work, origin, auth, steps, titles: createTitles({ origin, work, records: createTitleRecords(db.pool), reports: { get: async () => null } }) })
+    const login = async (username, password) => {
+      const res = await fetch(`${base}/auth/login`, { method: 'POST', body: JSON.stringify({ username, password }) })
+      return { Cookie: `sid=${/sid=([^;]+)/.exec(res.headers.get('set-cookie'))[1]}` }
+    }
+    const [asPat, asSam] = [await login('pat', 'patpass12'), await login('sam', 'sampass12')]
+    const post = (who, id, body) => fetch(`${base}/titles/${id}/repackage`, { method: 'POST', headers: who, body: JSON.stringify(body) })
+
+    const detail = await (await fetch(`${base}/titles/mine`, { headers: asPat })).json()
+    assert.deepEqual(detail.kept, { present: true, name: 'mine.mov', bytes: 9 })
+    assert.deepEqual((await (await fetch(`${base}/titles/bbb`, { headers: asPat })).json()).kept, { present: false }, 'a sample has no upload to package again')
+
+    assert.equal((await post(asSam, 'mine', { options: {} })).status, 404, "not sam's Title")
+    assert.equal((await post(asPat, 'bbb', { options: {} })).status, 404, 'nothing kept for a sample')
+    assert.equal((await post(asPat, 'mine', { options: { packager: 'bogus' } })).status, 400)
+    const s3 = await post(asPat, 'mine', { options: { publishToS3: true } })
+    assert.equal(s3.status, 400)
+    assert.match(JSON.stringify(await s3.json()), /only an admin can publish to S3/)
+    assert.equal((await fetch(`${base}/titles/mine/repackage`, { headers: asPat })).status, 405)
+
+    const started = await post(asPat, 'mine', { options: { packager: 'ffmpeg' } })
+    assert.equal(started.status, 202)
+    const { id } = await started.json()
+    const job = await (await fetch(`${base}/jobs/${id}`, { headers: asPat })).json()
+    assert.equal(job.meta.outputId, 'mine', 'the same Title, so it is replaced')
+    assert.deepEqual(job.meta.options, { packager: 'ffmpeg', publishToS3: false })
+    assert.equal(job.meta.repackagedFrom, 'aaaa0001')
+    assert.equal(job.meta.sha256, 'ab'.repeat(32))
+    assert.equal(await readFile(join(work, 'uploads', id, 'source.mov'), 'utf8'), 'the video', 'the kept file is linked into the new job')
+    assert.equal((await fetch(`${base}/jobs/${id}`, { headers: asSam })).status, 404)
+
+    assert.equal((await post(asPat, 'mine', { options: {} })).status, 409, 'not while a job for the Title is running')
+    release()
+    await rm(dir, { recursive: true, force: true })
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getAuth, resetAuth, signIn } from '../auth/store'
-import { fetchTitle, fetchTitles, TitleError } from './api'
+import { fetchTitle, fetchTitles, repackageTitle, TitleError } from './api'
 
 const reply = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 afterEach(() => {
@@ -32,5 +32,25 @@ describe('Titles client', () => {
     await expect(fetchTitles((async () => { throw new TypeError('x') }) as unknown as typeof fetch)).rejects.toMatchObject({ kind: 'unreachable' })
     await expect(fetchTitles(reply(500, { error: 'boom' }))).rejects.toMatchObject({ kind: 'failed', message: 'boom' })
     await expect(fetchTitles(reply(500))).rejects.toBeInstanceOf(TitleError)
+  })
+})
+
+describe('repackageTitle', () => {
+  const options = { packager: 'shaka', publishToS3: false } as const
+  it('posts the options and resolves to the new job\'s id', async () => {
+    const f = reply(202, { id: 'abcd1234' })
+    expect(await repackageTitle('bbb', options, f)).toBe('abcd1234')
+    const [url, init] = vi.mocked(f).mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/pipeline/titles/bbb/repackage')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ options })
+  })
+  it('says what the server refused, with the reason per option', async () => {
+    await expect(repackageTitle('bbb', options, reply(400, { error: 'invalid upload options', errors: { publishToS3: 'only an admin can publish to S3' } }))).rejects.toMatchObject({ kind: 'failed', message: 'invalid upload options: only an admin can publish to S3' })
+    await expect(repackageTitle('bbb', options, reply(409, { error: 'wait for that job to end' }))).rejects.toMatchObject({ message: 'wait for that job to end' })
+  })
+  it('a 404 says there is no kept upload, and an unreachable server is its own failure', async () => {
+    await expect(repackageTitle('bbb', options, reply(404))).rejects.toMatchObject({ kind: 'notFound', message: expect.stringMatching(/no kept upload/) })
+    await expect(repackageTitle('bbb', options, (async () => { throw new TypeError('x') }) as unknown as typeof fetch)).rejects.toMatchObject({ kind: 'unreachable' })
   })
 })

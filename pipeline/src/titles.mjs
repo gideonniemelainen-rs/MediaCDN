@@ -1,7 +1,8 @@
 // Titles, derived. A Title has no record of its own: it is an id that names origin/<id>/, an upload's output, the parameters of a
 // workflow run, and the stream a benchmark played. This module joins those into one view and decides who may see which.
 //
-// Interface: `createTitles({ origin, records, reports })`, then `list(user)`, `get(user, id)` and `analysis(user, id)`; and `titleOfStream`.
+// Interface: `createTitles({ origin, work, records, reports })`, then `list(user)`, `get(user, id)`, `analysis(user, id)` and
+// `keptSource(user, id)` (the uploaded file a Title can be packaged again from); and `titleOfStream`.
 // `records` is `{ uploads(), workflowRuns(), benchmarkSessions(), uploadSnapshot(id) }` (db/title-records.mjs, or a stub);
 // `reports` is `{ get(runId) }` (run-reports.mjs). It never calls AWS: where a
 // Title is in S3 is what a successful upload to S3 (the upload's own stages or the workflow) recorded, nothing is listed live.
@@ -69,20 +70,21 @@ function uploadAnalysis(event, job) {
   }
 }
 
-export function createTitles({ origin, records, reports }) {
+export function createTitles({ origin, work, records, reports }) {
   /** Every Title any record or folder mentions, with all its events, before anyone's visibility is applied. */
   async function gather() {
     const [local, uploads, runs, sessions] = await Promise.all([localTitles(origin), records.uploads(), records.workflowRuns(), records.benchmarkSessions()])
     const known = new Set([...local.keys(), ...uploads.map((u) => u.outputId), ...runs.map(titleOfRun).filter(Boolean)])
     const titles = new Map()
     const at = (id) => {
-      if (!titles.has(id)) titles.set(id, { id, local: local.get(id) ?? null, events: [], uploaders: new Set(), s3At: null })
+      if (!titles.has(id)) titles.set(id, { id, local: local.get(id) ?? null, events: [], uploaders: new Set(), s3At: null, sources: [] })
       return titles.get(id)
     }
     for (const id of local.keys()) at(id)
     for (const u of uploads) {
       const t = at(u.outputId)
       t.uploaders.add(u.userId)
+      t.sources.push({ uploadId: u.id, userId: u.userId, at: u.at, status: u.status, name: u.name, bytes: u.bytes, sha256: u.sha256 })
       t.events.push({ type: 'upload', id: u.id, at: u.at, status: u.status, owner: u.owner, userId: u.userId, name: u.name, durationMs: u.durationMs, options: u.options, s3: u.s3 })
       if (u.s3) t.s3At = Math.max(t.s3At ?? 0, u.at)
     }
@@ -131,6 +133,17 @@ export function createTitles({ origin, records, reports }) {
     }
   }
 
+  /** The newest successful upload of the Title that `user` may use whose file is still on disk, with where the file is. */
+  async function findKept(user, t) {
+    if (!work) return null
+    for (const u of t.sources.filter((x) => x.status === 'success' && (user.role === 'admin' || x.userId === user.id)).sort((a, b) => b.at - a.at)) {
+      const dir = join(work, 'uploads', u.uploadId)
+      const name = (await readdir(dir).catch(() => [])).find((n) => /^source(\.[A-Za-z0-9]{1,5})?$/.test(n))
+      if (name) return { ...u, file: join(dir, name) }
+    }
+    return null
+  }
+
   return {
     /** The Titles `user` may see, most recently active first. */
     async list(user) {
@@ -142,7 +155,22 @@ export function createTitles({ origin, records, reports }) {
     async get(user, id) {
       const t = (await gather()).get(id)
       if (!t || !visible(user, t)) return undefined
-      return { ...summary(user, t), events: scoped(user, t).map(({ userId: _id, ...e }) => e) }
+      const kept = await findKept(user, t)
+      return {
+        ...summary(user, t),
+        events: scoped(user, t).map(({ userId: _id, ...e }) => e),
+        kept: kept ? { present: true, name: kept.name, bytes: kept.bytes } : { present: false },
+      }
+    },
+
+    /**
+     * What a Title can be packaged again from: `{ uploadId, name, bytes, sha256, file }`, or undefined when the Title is not
+     * visible to `user` or no uploaded file of theirs is kept for it.
+     */
+    async keptSource(user, id) {
+      const t = (await gather()).get(id)
+      if (!t || !visible(user, t)) return undefined
+      return (await findKept(user, t)) ?? undefined
     },
 
     /**

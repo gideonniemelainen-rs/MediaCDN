@@ -15,6 +15,7 @@
 //   GET  /runs, /runs/:id, /runs/:id/events, /runs/:id/files/:name.json   run history, one run, its live events, what it produced
 //   POST /benchmarks        save a benchmark run; GET /benchmarks, /benchmarks/:id,
 //                           /benchmarks/:id/artifacts/:kind; DELETE /benchmarks/:id (all yours; admin: all)
+//   POST /titles/:id/repackage   {options}: package a Title again from its kept upload, as a new upload job (202 {id})
 //   GET  /titles, /titles/:id, /titles/:id/analysis   the Titles (derived from folders, uploads, runs and benchmarks) with their events; the samples and
 //                           your own uploads' Titles, an admin sees all (needs `titles`)
 // With `auth` given (always, outside tests) everything except /health, GET /settings and the login route needs a session.
@@ -22,13 +23,13 @@
 // origin, sends no CORS headers (a cross-site page cannot reach it) and binds to loopback.
 import { createHash, randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, readFile, rename, rm } from 'node:fs/promises'
+import { copyFile, link, mkdir, readFile, rename, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { isGroupName } from '../../shared/src/settings.ts'
-import { effectivePackager, parseUploadOptions } from '../../shared/src/upload-options.ts'
+import { effectivePackager, parseUploadOptions, validateUploadOptions } from '../../shared/src/upload-options.ts'
 import { WORKFLOWS, WORKFLOW_IDS, describeWorkflow, isWorkflowId, validateParams } from '../../shared/src/workflows.ts'
 import { MIN_PASSWORD, clearCookie, createRateLimiter, newToken, sessionCookie, tokenFrom, verifyPassword } from './auth.mjs'
 import { parseRun } from './benchmarks.mjs'
@@ -149,6 +150,19 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     }
   }
 
+  /** What stops these (valid) options from working on this machine, as a 400 body, or null. Nothing is checked without `capabilities`. */
+  async function optionsRefusal(options) {
+    if (!capabilities) return null
+    const found = await capabilities.probe()
+    const packager = effectivePackager(options, (await context?.({}))?.packaging?.packager ?? 'ffmpeg')
+    if (!found.packagers[packager]?.available) {
+      const reason = found.packagers[packager]?.reason ?? `the ${packager} packager is not available`
+      return { error: `cannot use the ${packager} packager: ${reason}`, errors: { packager: reason } }
+    }
+    if (options.publishToS3 && !found.s3.available) return { error: `S3 publishing is not available: ${found.s3.reason}`, errors: { publishToS3: found.s3.reason } }
+    return null
+  }
+
   async function handleUpload(req, res, user) {
     const length = Number(req.headers['content-length'])
     if (!Number.isFinite(length) || length <= 0) return json(res, 411, { error: 'Content-Length required' })
@@ -158,15 +172,8 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     const asked = parseUploadOptions(req.headers['x-upload-options'], { canPublishToS3: !auth || user?.role === 'admin' })
     if (!asked.ok) return json(res, 400, { error: 'invalid upload options', errors: asked.errors })
     const options = asked.options
-    if (capabilities) {
-      const found = await capabilities.probe()
-      const packager = effectivePackager(options, (await context?.({}))?.packaging?.packager ?? 'ffmpeg')
-      if (!found.packagers[packager]?.available) {
-        const reason = found.packagers[packager]?.reason ?? `the ${packager} packager is not available`
-        return json(res, 400, { error: `cannot use the ${packager} packager: ${reason}`, errors: { packager: reason } })
-      }
-      if (options.publishToS3 && !found.s3.available) return json(res, 400, { error: `S3 publishing is not available: ${found.s3.reason}`, errors: { publishToS3: found.s3.reason } })
-    }
+    const refusal = await optionsRefusal(options)
+    if (refusal) return json(res, 400, refusal)
 
     const name = decodeName(req.headers['x-filename'])
     const uploadId = randomBytes(4).toString('hex')
@@ -255,13 +262,50 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
 
   async function handleTitles(req, res, path, user) {
     if (!titles) return json(res, 404, { error: 'not found' })
-    if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
     const viewer = user ?? { role: 'admin' }
-    if (path === '/titles') return json(res, 200, { titles: await titles.list(viewer) })
-    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})(\/analysis)?$/.exec(path)
-    const title = m && (await (m[2] ? titles.analysis(viewer, m[1]) : titles.get(viewer, m[1])))
+    if (path === '/titles') {
+      if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
+      return json(res, 200, { titles: await titles.list(viewer) })
+    }
+    const m = /^\/titles\/([a-z0-9][a-z0-9-]{0,63})(?:\/(analysis|repackage))?$/.exec(path)
     // Someone else's Title is reported as missing, as for jobs.
-    return title ? json(res, 200, title) : json(res, 404, { error: 'not found' })
+    const notFound = () => json(res, 404, { error: 'not found' })
+    if (!m) return notFound()
+    if (m[2] === 'repackage') {
+      if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
+      return await handleRepackage(req, res, m[1], user, viewer)
+    }
+    if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
+    const found = await (m[2] ? titles.analysis(viewer, m[1]) : titles.get(viewer, m[1]))
+    return found ? json(res, 200, found) : notFound()
+  }
+
+  /**
+   * Packages a Title again, with options, from the uploaded file kept for it: a new upload job whose source is that file, so every
+   * stage runs and the normalised intermediate is reused when it is still there. The Title is replaced when the job publishes.
+   */
+  async function handleRepackage(req, res, id, user, viewer) {
+    const asked = validateUploadOptions((await readJson(req)).options, { canPublishToS3: !auth || user?.role === 'admin' })
+    if (!asked.ok) return json(res, 400, { error: 'invalid upload options', errors: asked.errors })
+    const refusal = await optionsRefusal(asked.options)
+    if (refusal) return json(res, 400, refusal)
+    const kept = await titles.keptSource(viewer, id)
+    if (!kept) return json(res, 404, { error: 'not found' })
+    if (manager.all().some((j) => j.meta.outputId === id && !isTerminal(j))) return json(res, 409, { error: 'this Title is being packaged or waiting for a confirm: wait for that job to end' })
+
+    const uploadId = randomBytes(4).toString('hex')
+    const dir = join(uploads, uploadId)
+    const file = join(dir, `source${safeExt(kept.file)}`)
+    await mkdir(dir, { recursive: true })
+    // A link, not a copy: the file is large, and each upload keeps its own name for it, so removing one does not remove the other.
+    await link(kept.file, file).catch(() => copyFile(kept.file, file))
+    const t = now()
+    manager.create({
+      id: uploadId,
+      meta: { uploadId, name: kept.name, bytes: kept.bytes, sha256: kept.sha256, outputId: id, options: asked.options, source: file, repackagedFrom: kept.uploadId, ...(user ? { userId: user.id } : {}) },
+      upload: { startedAt: t, endedAt: t, summary: `reused the kept upload ${kept.uploadId}`, result: { name: kept.name, bytes: kept.bytes ?? 0, sha256: kept.sha256 ?? '', mbPerSecond: 0 } },
+    })
+    return json(res, 202, { id: uploadId })
   }
 
   async function handleBenchmarks(req, res, path, url, user) {

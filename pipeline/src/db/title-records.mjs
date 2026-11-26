@@ -10,14 +10,14 @@ export function createTitleRecords(pool) {
     /** Uploads that reached an output id. `s3` is whether the upload's own S3 upload stage succeeded. */
     async uploads() {
       const { rows } = await pool.query(
-        `SELECT u.id, u.user_id, o.username AS owner, u.source_name, u.status, u.output_id, u.created_at, u.duration_ms,
+        `SELECT u.id, u.user_id, o.username AS owner, u.source_name, u.source_bytes, u.source_sha256, u.status, u.output_id, u.created_at, u.duration_ms,
                 u.snapshot -> 'meta' -> 'options' AS options,
                 EXISTS (SELECT 1 FROM upload_stages s WHERE s.upload_id = u.id AND s.stage = 's3-upload' AND s.status = 'success') AS s3
            FROM uploads u JOIN users o ON o.id = u.user_id
           WHERE u.output_id IS NOT NULL ORDER BY u.created_at DESC, u.id DESC LIMIT ${CAP}`,
       )
       return rows.map((r) => ({
-        id: r.id, userId: r.user_id, owner: r.owner, name: r.source_name, status: r.status, outputId: r.output_id,
+        id: r.id, userId: r.user_id, owner: r.owner, name: r.source_name, bytes: r.source_bytes === null ? null : Number(r.source_bytes), sha256: r.source_sha256, status: r.status, outputId: r.output_id,
         at: ms(r.created_at), durationMs: r.duration_ms, options: r.options ?? null, s3: r.s3,
       }))
     },

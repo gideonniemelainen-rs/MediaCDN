@@ -1,5 +1,6 @@
 // Client for the pipeline server's /titles routes. Any signed-in user may read them; what comes back is already scoped.
 import { sessionEnded } from '../auth/store'
+import type { UploadOptions } from '@shared/upload-options.ts'
 import type { TitleAnalysis, TitleDetail, TitleSummary } from './types'
 
 const BASE = '/api/pipeline'
@@ -38,3 +39,22 @@ export const fetchTitle = (id: string, fetchFn: typeof fetch = fetch): Promise<T
 
 export const fetchAnalysis = (id: string, fetchFn: typeof fetch = fetch): Promise<TitleAnalysis> =>
   call<TitleAnalysis>(`/titles/${encodeURIComponent(id)}/analysis`, fetchFn)
+
+/** Packages a Title again from its kept upload, as a new upload job; resolves to that job's id. */
+export async function repackageTitle(id: string, options: UploadOptions, fetchFn: typeof fetch = fetch): Promise<string> {
+  let res: Response
+  try {
+    res = await fetchFn(`${BASE}/titles/${encodeURIComponent(id)}/repackage`, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) })
+  } catch {
+    throw new TitleError('unreachable', 'could not reach the pipeline server')
+  }
+  if (res.status === 401) {
+    sessionEnded()
+    throw new TitleError('unauthorized', 'sign in again')
+  }
+  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string; errors?: Record<string, string> }
+  if (res.ok && typeof body.id === 'string') return body.id
+  if (res.status === 404) throw new TitleError('notFound', 'there is no kept upload to package this Title from')
+  const detail = body.errors ? Object.values(body.errors).join('; ') : ''
+  throw new TitleError('failed', [body.error, detail].filter(Boolean).join(': ') || `request failed (${res.status})`)
+}

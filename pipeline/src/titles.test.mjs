@@ -176,4 +176,40 @@ describe('Titles', () => {
       assert.deepEqual((await t.analysis(alice, 'mine')).uploads, [])
     })
   })
+
+  describe('kept sources', () => {
+    let work
+    before(async () => {
+      work = await mkdtemp(join(tmpdir(), 'titles-work-'))
+      await mkdir(join(work, 'uploads', 'a0000001'), { recursive: true })
+      await writeFile(join(work, 'uploads', 'a0000001', 'source.mov'), 'v')
+      await mkdir(join(work, 'uploads', 'b0000001'), { recursive: true })
+      await writeFile(join(work, 'uploads', 'b0000001', 'source.mov.part'), 'v')
+    })
+    after(() => rm(work, { recursive: true, force: true }))
+    const withWork = (over = {}) => createTitles({ origin, work, records: { ...records, ...over } })
+
+    test('a Title can be packaged again from the uploaded file that is still on disk', async () => {
+      const k = await withWork().keptSource(alice, 'mine')
+      assert.equal(k.uploadId, 'a0000001')
+      assert.equal(k.file, join(work, 'uploads', 'a0000001', 'source.mov'))
+      assert.equal((await withWork().keptSource(admin, 'mine')).uploadId, 'a0000001')
+    })
+    test('the detail says whether one is kept', async () => {
+      assert.equal((await withWork().get(alice, 'mine')).kept.present, true)
+      assert.deepEqual((await withWork().get(alice, 'bbb')).kept, { present: false })
+    })
+    test('a half-written file, a removed file, a failed upload and another user\'s upload are not sources', async () => {
+      assert.equal(await withWork().keptSource(bob, 'theirs'), undefined, 'only a .part file')
+      assert.equal(await withWork().keptSource(alice, 'theirs'), undefined, 'not alice\'s Title')
+      assert.equal(await withWork().keptSource(admin, 'bbb'), undefined, 'a sample has no upload')
+      const failed = await withWork({ uploads: async () => (await records.uploads()).map((u) => ({ ...u, status: 'failed' })) }).keptSource(alice, 'mine')
+      assert.equal(failed, undefined)
+      const gone = await createTitles({ origin, work: join(work, 'elsewhere'), records }).keptSource(alice, 'mine')
+      assert.equal(gone, undefined)
+    })
+    test('without a work directory nothing is kept', async () => {
+      assert.equal(await createTitles({ origin, records }).keptSource(admin, 'mine'), undefined)
+    })
+  })
 })
