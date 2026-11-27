@@ -1,0 +1,55 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { PROFILES } from '@shared/net-profiles.ts'
+import type { HelperStatus } from './api'
+import { NetworkView, type ViewState } from './NetworkPanel'
+import { slidersFromConditions } from './sliders'
+
+const threeG = PROFILES.find((p) => p.id === '3g')!
+const status = (over: Partial<HelperStatus> = {}): HelperStatus => ({
+  active: true, conditions: threeG, profile: '3g', appliedAt: 1, deadManMs: 900_000, deadManExpiresAt: 1_000 + 900_000, deadManFiredAt: null,
+  readback: { pipes: 2, rules: 2, mtu: 1500, failures: [] }, ...over,
+})
+const draw = (state: ViewState | null, message?: string) =>
+  renderToStaticMarkup(<NetworkView state={state} message={message} sliders={slidersFromConditions(threeG)} busy={false} now={1_000} onSliders={() => {}} onProfile={() => {}} onOff={() => {}} />)
+
+describe('NetworkView', () => {
+  it('says what is applied, with the safety timer, and marks the active profile', () => {
+    const html = draw({ kind: 'ready', status: status() })
+    expect(html).toContain('Shaping the lab ports: 3g')
+    expect(html).toContain('turns itself off 15 min after this page is closed')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>3G</)
+    expect(html).toContain('Turn shaping off')
+  })
+  it('shows the sliders at the conditions given, in the units a person says', () => {
+    const html = draw({ kind: 'ready', status: status() })
+    expect(html).toContain('150 ms')
+    expect(html).toContain('1.0 %')
+    expect(html).toContain('1.6 Mbps')
+    expect(html).toContain('768 kbps')
+  })
+  it('idle: off is pressed and there is nothing to turn off', () => {
+    const html = draw({ kind: 'ready', status: status({ active: false, profile: null, deadManExpiresAt: null }) })
+    expect(html).toContain('Not shaping')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Off</)
+    expect(html).not.toContain('Turn shaping off')
+  })
+  it('reports what the system would not say, instead of hiding it', () => {
+    expect(draw({ kind: 'ready', status: status({ readback: { pipes: null, rules: 2, mtu: 1500, failures: [{ what: 'list the pipes', message: 'x' }] } }) })).toContain('list the pipes')
+  })
+  it('a refusal is a message above the controls, which stay', () => {
+    const html = draw({ kind: 'ready', status: status() }, 'rttMs must be 0–2000')
+    expect(html).toContain('rttMs must be 0–2000')
+    expect(html).toContain('type="range"')
+  })
+  it('a helper that is down shows the command to start it, and no sliders', () => {
+    const html = draw({ kind: 'down', reason: 'the network helper has not been started', start: 'sudo node tools/shaperd.mjs' })
+    expect(html).toContain('sudo node tools/shaperd.mjs')
+    expect(html).not.toContain('type="range"')
+  })
+  it('loading, forbidden and unreachable are their own messages', () => {
+    expect(draw(null)).toContain('Checking')
+    expect(draw({ kind: 'forbidden' })).toContain('Only an admin')
+    expect(draw({ kind: 'unreachable' })).toContain('Could not reach')
+  })
+})

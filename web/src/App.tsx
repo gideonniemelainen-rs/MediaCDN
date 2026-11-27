@@ -12,6 +12,8 @@ import { StatsOverlay } from './StatsOverlay'
 import { SLOT_COUNT, initialState, isMuted, isStreamMuted, pickAdSlot, reducer } from './state'
 import { readLaunch } from './launch'
 import { BenchPanel } from './BenchPanel'
+import { NetworkPanel } from './network/NetworkPanel'
+import { useAuth } from './auth/useAuth'
 import { TelemetryPanel } from './TelemetryPanel'
 import NavBar from './NavBar'
 import './index.css'
@@ -51,6 +53,9 @@ export default function App() {
   const [showStats, setShowStats] = useState(true)
   const [showPanel, setShowPanel] = useState(true)
   const [showBench, setShowBench] = useState(false)
+  const [showNetwork, setShowNetwork] = useState(false)
+  const auth = useAuth()
+  const isAdmin = auth.status === 'signedIn' && auth.user.role === 'admin'
   // Unfocused quadrants are capped at 360p, which makes bitrate and segment times incomparable with the focused one.
   // Until someone flips the switch it follows the settings' default, which can arrive after the first render.
   const [uncappedChoice, setUncappedChoice] = useState<boolean | null>(null)
@@ -138,6 +143,11 @@ export default function App() {
         <label>
           <input type="checkbox" checked={showBench} onChange={(e) => setShowBench(e.target.checked)} /> benchmark
         </label>
+        {isAdmin && (
+          <label title="Shape the lab ports' network live: round trip, loss and bandwidth">
+            <input type="checkbox" checked={showNetwork} onChange={(e) => setShowNetwork(e.target.checked)} /> network
+          </label>
+        )}
         {player.adsEnabled && (
           <button onClick={triggerAd} disabled={!!state.ad}>
             Trigger ad
@@ -244,6 +254,7 @@ export default function App() {
 
       {showPanel && <TelemetryPanel />}
       {showBench && <BenchPanel />}
+      {isAdmin && showNetwork && <NetworkPanel />}
 
       <footer className="credits">
         {shown.map((s) => (
