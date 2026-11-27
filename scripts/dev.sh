@@ -80,6 +80,13 @@ echo "  app        http://localhost:5173        (sign in as admin / admin on fir
 echo "  upload     http://localhost:5173/upload/"
 echo "  origin     http://localhost:8788"
 echo "  pipeline   http://127.0.0.1:8790/api/pipeline/health"
+if [ "$(uname)" = "Darwin" ]; then
+  if [ -f "$HOME/.mediacdn-shaperd.json" ] && nc -z 127.0.0.1 "$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.mediacdn-shaperd.json")))["port"])' 2>/dev/null || echo 8791)" 2>/dev/null; then
+    echo "  network    helper running (Player -> network)"
+  else
+    echo "  network    helper not running; to shape the network from the Player, in another terminal: sudo node tools/shaperd.mjs"
+  fi
+fi
 echo "  Ctrl-C stops what this script started."
 echo
 
