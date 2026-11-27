@@ -24,6 +24,7 @@ import { DEFAULT_ORIGINS, createPipelineServer } from '../src/server.mjs'
 import { jobPaths } from '../src/ingest.mjs'
 import { jobKey } from '../src/job.mjs'
 import { createUploadPipeline } from '../src/steps.mjs'
+import { createNetwork } from '../src/network.mjs'
 import { createRunReports } from '../src/run-reports.mjs'
 import { createTitles } from '../src/titles.mjs'
 import { createWorkflows } from '../src/workflows/index.mjs'
@@ -67,7 +68,7 @@ const history = {
 }
 const settings = createSettings(pool)
 const upload = createUploadPipeline({ profile, work: opts.work, origin: opts.origin, getPackaging: async () => (await settings.all()).overrides.packaging, getPublishing: async () => (await settings.all()).overrides.publishing, s3: { bucket: process.env.S3_BUCKET } })
-const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: async () => (await upload.context({})).s3Bucket, getImage: async () => (await upload.context({})).packaging.image }), titles: createTitles({ origin: opts.origin, work: opts.work, records: createTitleRecords(pool), reports, mezzaninePath: (sha) => jobPaths(opts.work, jobKey(sha, profile)).mezzanine }), auth, history, settings, workflows: createWorkflows(), s3Bucket: async () => (await upload.context({})).s3Bucket, allowedOrigins })
+const { server } = await createPipelineServer({ work: opts.work, origin: opts.origin, profile, steps: upload.steps, handoff: upload.handoff, handoffFor: upload.handoffFor, context: upload.context, capabilities: createCapabilities({ bucket: async () => (await upload.context({})).s3Bucket, getImage: async () => (await upload.context({})).packaging.image }), titles: createTitles({ origin: opts.origin, work: opts.work, records: createTitleRecords(pool), reports, mezzaninePath: (sha) => jobPaths(opts.work, jobKey(sha, profile)).mezzanine }), auth, history, settings, workflows: createWorkflows(), network: createNetwork(), s3Bucket: async () => (await upload.context({})).s3Bucket, allowedOrigins })
 
 server.listen(opts.port, '127.0.0.1', () => {
   console.log(`pipeline on http://127.0.0.1:${opts.port}/api/pipeline  (work ${opts.work}, origin ${opts.origin})`)

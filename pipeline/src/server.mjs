@@ -107,7 +107,7 @@ export function ifMatchRevision(header) {
  * `history` is `{ uploads, benchmarks }` (the repos from src/db). With it, every job state change is
  * recorded, and jobs already on disk are recorded once at startup.
  */
-export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, titles, auth, history, settings, workflows, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
+export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, titles, auth, history, settings, workflows, network, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
   // The default S3 bucket of the workflows: a string, or a function that finds it when asked (Settings, else the environment).
   const bucketNow = async () => (typeof s3Bucket === 'function' ? await s3Bucket() : s3Bucket) || null
@@ -378,6 +378,25 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
   }
 
   /**
+   * The lab's network conditions, through the root helper (network.mjs). Shaping the machine's loopback is at least as sensitive as
+   * running a workflow, so it is admin only whenever there is auth. A helper that is not running is a 503 with how to start it.
+   */
+  async function handleNetwork(req, res, path, user) {
+    if (!network) return json(res, 404, { error: 'not found' })
+    if (auth && user?.role !== 'admin') return json(res, 403, { error: 'admin only' })
+    const routes = {
+      '/network': { GET: () => network.status() },
+      '/network/conditions': { PUT: async () => network.apply(await readJson(req, 4096)), DELETE: () => network.off() },
+      '/network/schedule': { POST: async () => network.schedule(await readJson(req, 16384)), DELETE: () => network.cancelSchedule() },
+    }
+    const route = routes[path]
+    if (!route) return json(res, 404, { error: 'not found' })
+    if (!route[req.method]) return json(res, 405, { error: 'method not allowed' })
+    const r = await route[req.method]()
+    return json(res, r.status, r.body)
+  }
+
+  /**
    * Workflows and runs. Running a task on this machine is at least as sensitive as changing settings, so all of it is admin
    * only (whenever there is auth). A run is another person's business only if you are an admin, so there is no per-run owner check.
    */
@@ -466,6 +485,7 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
 
       if (settings && (path === '/settings' || path.startsWith('/settings/'))) return await handleSettings(req, res, path, user)
       if (path === '/workflows' || path.startsWith('/workflows/') || path === '/runs' || path.startsWith('/runs/')) return await handleWorkflows(req, res, path, url, user)
+      if (path === '/network' || path.startsWith('/network/')) return await handleNetwork(req, res, path, user)
       if (path === '/benchmarks' || path.startsWith('/benchmarks/')) return await handleBenchmarks(req, res, path, url, user)
       if (req.method === 'POST' && path === '/uploads') return await handleUpload(req, res, user)
       if (path === '/titles' || path.startsWith('/titles/')) return await handleTitles(req, res, path, user)
