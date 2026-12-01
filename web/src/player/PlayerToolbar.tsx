@@ -9,7 +9,7 @@ const STATS_LABEL: Record<StatsView, string> = { plain: 'Plain', technical: 'Tec
  * The Player's controls. Mode says what the page is for (watching, or comparing something); Compare, in Benchmark, says what is
  * compared and sets the quadrants up for it. Only what matters to the mode is drawn. It holds no state: App owns it.
  */
-export function PlayerToolbar({ view, isAdmin, uncapped, adsEnabled, adBusy, onMode, onCompare, onStats, onLayout, onUncapped, onTriggerAd, status, trailing }: {
+export function PlayerToolbar({ view, isAdmin, uncapped, adsEnabled, adBusy, onMode, onCompare, onStats, onLayout, onUncapped, onTriggerAd, onPresent, status, trailing }: {
   view: PlayerView
   isAdmin: boolean
   uncapped: boolean
@@ -21,11 +21,24 @@ export function PlayerToolbar({ view, isAdmin, uncapped, adsEnabled, adBusy, onM
   onLayout: (id: string) => void
   onUncapped: (on: boolean) => void
   onTriggerAd: () => void
+  /** Turns presenting on or off. */
+  onPresent: () => void
   /** The catalogue's state and its reload, on the left. */
   status?: ReactNode
   /** Messages that are about the page, not a mode, on the right. */
   trailing?: ReactNode
 }) {
+  // Presenting hides everything but the way out, so the room sees only the players and what is being shown.
+  if (view.present) {
+    return (
+      <header className="bar toolbar present-bar">
+        <button type="button" onClick={onPresent}>
+          Exit presenting (Esc)
+        </button>
+        {trailing}
+      </header>
+    )
+  }
   const panels = panelsFor(view, { isAdmin })
   const compares = availableCompares({ isAdmin })
   // An address can name a comparison this person may not use (network conditions, as a non-admin): show the first they can.
@@ -89,6 +102,9 @@ export function PlayerToolbar({ view, isAdmin, uncapped, adsEnabled, adBusy, onM
           Trigger ad
         </button>
       )}
+      <button type="button" onClick={onPresent} title="Hide the controls and use big type, for showing this to a room">
+        Present
+      </button>
       {trailing}
     </header>
   )

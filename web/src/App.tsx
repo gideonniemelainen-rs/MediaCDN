@@ -19,7 +19,11 @@ import NavBar from './NavBar'
 import { type Layout } from './player/layouts'
 import { PlainStatsOverlay } from './player/PlainStats'
 import { PlayerToolbar } from './player/PlayerToolbar'
+import { Preflight } from './player/Preflight'
 import { ScenarioRunner } from './player/ScenarioRunner'
+import { ThrottleTimeline } from './player/ThrottleTimeline'
+import type { Titles } from './player/readiness'
+import './player/present.css'
 import type { Scenario } from './player/scenarios'
 import { telemetry } from './telemetry/store'
 import { PLAYBACK_LAYOUTS } from './player/layouts'
@@ -48,6 +52,9 @@ export default function App() {
   const uncapped = uncappedChoice ?? player.uncappedDefault
   const [adMessage, setAdMessage] = useState<string | null>(null)
   const { indexed, statusOf, reload } = useCatalogs(state.deliveries)
+  // The scenarios play from the local origin, so that is the catalogue the readiness check asks about.
+  const local = statusOf('local')
+  const localTitles: Titles = local.state === 'ready' ? { state: 'ready', count: local.count } : local.state === 'error' ? { state: 'error', message: local.message } : { state: 'loading' }
 
   // Handlers that wait for an index to load need the state as it is then, not when they started.
   const latest = useRef(state)
@@ -85,13 +92,26 @@ export default function App() {
 
   function changeView(next: PlayerView, { apply }: { apply: boolean }) {
     setView(next)
-    window.history.replaceState(null, '', `${window.location.pathname}${withView(window.location.search, next)}`)
     if (apply && next.mode === 'benchmark') void applyLayout(layoutFor(next.compare))
   }
   // Entering Benchmark sets the quadrants up for the comparison already chosen, so they are comparable from the start.
   const onMode = (mode: Mode) => changeView({ ...view, mode }, { apply: mode === 'benchmark' })
   const onCompare = (compare: Compare) => changeView({ ...view, compare }, { apply: true })
   const onStats = (stats: StatsView) => changeView({ ...view, stats }, { apply: false })
+  const onPresent = () => changeView({ ...view, present: !view.present }, { apply: false })
+  // Esc leaves presenting: the controls are hidden, so the way out must not depend on finding them.
+  useEffect(() => {
+    if (!view.present) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setView((v) => ({ ...v, present: false }))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view.present])
+  // Keep the address in step with the view however it changed.
+  useEffect(() => {
+    window.history.replaceState(null, '', `${window.location.pathname}${withView(window.location.search, view)}`)
+  }, [view])
 
   // A trial run reopened from its address (?mode=benchmark&compare=…) is set up as it was, unless it names a stream of its own.
   const reopened = useRef(false)
@@ -123,8 +143,8 @@ export default function App() {
   const shown = [...new Set(state.slots)].map(findStream).filter((s) => s !== undefined)
 
   return (
-    <div className="app">
-      <NavBar current="player" />
+    <div className={view.present ? 'app present' : 'app'}>
+      {!view.present && <NavBar current="player" />}
       <PlayerToolbar
         view={view}
         isAdmin={isAdmin}
@@ -140,6 +160,7 @@ export default function App() {
         }}
         onUncapped={setUncappedChoice}
         onTriggerAd={triggerAd}
+        onPresent={onPresent}
         status={
           <>
             <span className="catalog-status">
@@ -273,7 +294,9 @@ export default function App() {
 
       {panels.telemetry && <TelemetryPanel />}
       {panels.benchReport && <BenchPanel />}
-      {panels.network && <ScenarioRunner onSetup={setUpScenario} />}
+      {panels.preflight && <Preflight titles={localTitles} />}
+      {panels.scenario && <ScenarioRunner onSetup={setUpScenario} />}
+      {panels.timeline && <ThrottleTimeline />}
       {panels.network && <NetworkPanel />}
 
       <footer className="credits">

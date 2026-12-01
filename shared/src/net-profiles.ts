@@ -31,6 +31,9 @@ export const PROFILES: readonly NetProfile[] = [
   { id: '3g', label: '3G (150 ms, 1 % loss, 1.6 Mbps)', rttMs: 150, lossPct: 1, downKbps: 1_600, upKbps: 768, mtu: 1500 },
 ]
 
+/** The transport lab's listeners (Caddy): 8441 h1 only, 8442 h1+h2, 8443 h1+h2+h3. The only ports the network is shaped on. */
+export const LAB_PORTS = [8441, 8442, 8443] as const
+
 /** `shared`: the lab ports share one link, so players on them compete. `own`: each port has a link of its own with the same conditions. */
 export const LINKS = ['shared', 'own'] as const
 export type LinkMode = (typeof LINKS)[number]

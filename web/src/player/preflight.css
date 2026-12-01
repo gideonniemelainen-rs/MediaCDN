@@ -1,0 +1,11 @@
+.preflight-head { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.preflight-badge { border-radius: 999px; padding: 1px 12px; font-weight: 600; }
+.preflight-badge.ready { background: #1f5a37; color: #d7f5e3; }
+.preflight-badge.not-ready { background: #6b2a2a; color: #ffd9d9; }
+.preflight-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.preflight-list .check { display: flex; gap: 10px; align-items: baseline; }
+.preflight-list .mark { width: 1.4em; text-align: center; font-weight: 700; }
+.preflight-list .ok .mark { color: #5cc27a; }
+.preflight-list .warn .mark { color: #ffb454; }
+.preflight-list .fail .mark { color: #ff6b6b; }
+.preflight-list code { background: #111; border: 1px solid #2a2a2a; border-radius: 4px; padding: 1px 6px; user-select: all; }

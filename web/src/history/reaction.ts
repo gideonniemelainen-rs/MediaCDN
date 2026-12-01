@@ -34,12 +34,13 @@ export interface Reaction {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-function conditionsOf(e: TelemetryEvent): Conditions {
+export function conditionsOf(e: TelemetryEvent): Conditions {
   if (e.data.active === false) return { ...UNSHAPED }
   return { rttMs: num(e.data.rttMs) ?? 0, lossPct: num(e.data.lossPct) ?? 0, downKbps: num(e.data.downKbps), upKbps: num(e.data.upKbps), mtu: num(e.data.mtu) }
 }
 
-const capacity = (c: Conditions) => c.downKbps ?? Infinity
+/** What the connection can carry down, in kbps; Infinity when nothing limits it. */
+export const capacity = (c: Conditions) => c.downKbps ?? Infinity
 
 function kindOf(prev: Conditions, cur: Conditions): StepKind | null {
   const worse = capacity(cur) < capacity(prev) || cur.lossPct > prev.lossPct || cur.rttMs > prev.rttMs

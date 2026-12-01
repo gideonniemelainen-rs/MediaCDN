@@ -27,9 +27,11 @@ export interface PlayerView {
   mode: Mode
   compare: Compare
   stats: StatsView
+  /** For a room: bigger type, the controls out of the way, only what the audience needs to see. A display setting, not a mode. */
+  present: boolean
 }
 
-export const DEFAULT_VIEW: PlayerView = { mode: 'playback', compare: 'transports', stats: 'technical' }
+export const DEFAULT_VIEW: PlayerView = { mode: 'playback', compare: 'transports', stats: 'technical', present: false }
 
 /** The comparisons this person can choose: network control is for admins, as everything that shapes the machine is. */
 export const availableCompares = ({ isAdmin }: { isAdmin: boolean }): readonly CompareInfo[] => COMPARES.filter((c) => isAdmin || !c.adminOnly)
@@ -45,12 +47,21 @@ export interface Panels {
   ads: boolean
   /** Per quadrant: adapt, or pin the best quality, so adaptive and fixed players can be compared. */
   pin: boolean
+  /** Picking and running a scenario, with its captions and scorecard. */
+  scenario: boolean
+  /** The live strip of connection speed against picture quality. */
+  timeline: boolean
+  /** The check that the lab is ready (helper, Caddy, titles) before a scenario is run. */
+  preflight: boolean
 }
 
 export function panelsFor(view: PlayerView, { isAdmin }: { isAdmin: boolean }): Panels {
-  if (view.mode === 'playback') return { telemetry: false, benchReport: false, network: false, ads: true, pin: false }
-  const network = view.compare === 'network'
-  return { telemetry: true, benchReport: !network, network: network && isAdmin, ads: false, pin: true }
+  const none = { telemetry: false, benchReport: false, network: false, ads: false, pin: false, scenario: false, timeline: false, preflight: false }
+  if (view.mode === 'playback') return { ...none, ads: !view.present }
+  const network = view.compare === 'network' && isAdmin
+  // Presenting keeps what the room watches (the scenario with its captions, the strip) and drops the instruments.
+  if (view.present) return { ...none, scenario: network, timeline: network }
+  return { telemetry: true, benchReport: view.compare !== 'network', network, ads: false, pin: true, scenario: network, timeline: network, preflight: network }
 }
 
 /** The layout a comparison sets up. */
@@ -64,7 +75,7 @@ export function readView(search: string): PlayerView {
   const p = new URLSearchParams(search)
   const mode = MODES.find((m) => m === p.get('mode')) ?? DEFAULT_VIEW.mode
   const compare = COMPARES.find((c) => c.id === p.get('compare'))?.id ?? DEFAULT_VIEW.compare
-  return { ...DEFAULT_VIEW, mode, compare }
+  return { ...DEFAULT_VIEW, mode, compare, present: p.get('present') === '1' }
 }
 
 /** `search` with the view's parts replaced, every other parameter kept. */
@@ -72,10 +83,12 @@ export function withView(search: string, view: PlayerView): string {
   const p = new URLSearchParams(search)
   p.delete('mode')
   p.delete('compare')
+  p.delete('present')
   if (view.mode !== DEFAULT_VIEW.mode) {
     p.set('mode', view.mode)
     p.set('compare', view.compare)
   }
+  if (view.present) p.set('present', '1')
   const text = p.toString()
   return text ? `?${text}` : ''
 }

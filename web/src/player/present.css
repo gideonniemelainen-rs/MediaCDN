@@ -1,0 +1,17 @@
+/* Presenting: for a room, so type is big and only what the audience needs stays. The same page, not another one. */
+.present .present-bar { justify-content: flex-end; opacity: .5; }
+.present .present-bar:hover { opacity: 1; }
+.present .quad-pickers { display: none; }
+.present .credits { display: none; }
+.present .plain { font-size: 20px; min-width: 300px; padding: 12px 14px; }
+.present .plain-was { font-size: 16px; }
+.present .plain-meter { width: 90px; height: 12px; }
+.present .plain-alert { font-size: 22px; }
+.present .stats { font-size: 16px; }
+.present .scenario-caption { font-size: 36px; max-width: none; }
+.present .scenario-intro { font-size: 24px; max-width: none; }
+.present .scenario .muted { font-size: 16px; }
+.present .score-row p, .present .score-row strong { font-size: 20px; }
+.present .timeline { max-width: none; }
+.present .timeline-legend { font-size: 18px; }
+.present .timeline .tick, .present .timeline .net-label { font-size: 14px; }

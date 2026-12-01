@@ -107,7 +107,7 @@ export function ifMatchRevision(header) {
  * `history` is `{ uploads, benchmarks }` (the repos from src/db). With it, every job state change is
  * recorded, and jobs already on disk are recorded once at startup.
  */
-export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, titles, auth, history, settings, workflows, network, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
+export async function createPipelineServer({ work, origin, profile, steps, handoff, handoffFor, context, capabilities, titles, auth, history, settings, workflows, network, preflight, s3Bucket, allowedOrigins = DEFAULT_ORIGINS, now = Date.now }) {
   const limiter = auth?.limiter ?? createRateLimiter()
   // The default S3 bucket of the workflows: a string, or a function that finds it when asked (Settings, else the environment).
   const bucketNow = async () => (typeof s3Bucket === 'function' ? await s3Bucket() : s3Bucket) || null
@@ -386,6 +386,7 @@ export async function createPipelineServer({ work, origin, profile, steps, hando
     if (auth && user?.role !== 'admin') return json(res, 403, { error: 'admin only' })
     const routes = {
       '/network': { GET: () => network.status() },
+      '/network/preflight': { GET: async () => (preflight ? { status: 200, body: await preflight.check() } : { status: 404, body: { error: 'not found' } }) },
       '/network/conditions': { PUT: async () => network.apply(await readJson(req, 4096)), DELETE: () => network.off() },
       '/network/schedule': { POST: async () => network.schedule(await readJson(req, 16384)), DELETE: () => network.cancelSchedule() },
     }

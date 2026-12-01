@@ -44,6 +44,14 @@ test('each /network route reaches the helper with what the page sent, and answer
   assert.deepEqual(calls, [['status', undefined], ['apply', { profile: '3g' }], ['off', undefined], ['schedule', { steps: [] }], ['cancelSchedule', undefined]])
 })
 
+test('preflight is answered by the preflight module, admin only like the rest, and absent without one', async () => {
+  const base = await start({ network: fakeNetwork([]), preflight: { check: async () => ({ ready: false, checks: [{ id: 'lab', state: 'fail' }] }) } })
+  const r = await send(base, 'GET', '/network/preflight')
+  assert.equal(r.status, 200)
+  assert.deepEqual(await r.json(), { ready: false, checks: [{ id: 'lab', state: 'fail' }] })
+  assert.equal((await send(await start({ network: fakeNetwork([]) }), 'GET', '/network/preflight')).status, 404)
+})
+
 test('wrong methods and unknown paths are refused, and without a helper module there is no /network', async () => {
   const base = await start({ network: fakeNetwork([]) })
   assert.equal((await send(base, 'POST', '/network')).status, 405)

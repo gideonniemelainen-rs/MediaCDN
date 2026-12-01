@@ -7,17 +7,39 @@ const user = { isAdmin: false }
 
 describe('panels', () => {
   it('playback is for watching: no telemetry, no report loader, no network, ads allowed', () => {
-    expect(panelsFor(DEFAULT_VIEW, admin)).toEqual({ telemetry: false, benchReport: false, network: false, ads: true, pin: false })
+    expect(panelsFor(DEFAULT_VIEW, admin)).toEqual({ telemetry: false, benchReport: false, network: false, ads: true, pin: false, scenario: false, timeline: false, preflight: false })
   })
   it('a transport or delivery comparison shows the telemetry and the report loader, and no ads', () => {
     for (const compare of ['transports', 'deliveries'] as const) {
-      expect(panelsFor({ ...DEFAULT_VIEW, mode: 'benchmark', compare }, admin)).toEqual({ telemetry: true, benchReport: true, network: false, ads: false, pin: true })
+      expect(panelsFor({ ...DEFAULT_VIEW, mode: 'benchmark', compare }, admin)).toEqual({ telemetry: true, benchReport: true, network: false, ads: false, pin: true, scenario: false, timeline: false, preflight: false })
     }
   })
   it('network conditions show the network controls to an admin only', () => {
     const v = { ...DEFAULT_VIEW, mode: 'benchmark' as const, compare: 'network' as const }
-    expect(panelsFor(v, admin)).toEqual({ telemetry: true, benchReport: false, network: true, ads: false, pin: true })
+    expect(panelsFor(v, admin)).toEqual({ telemetry: true, benchReport: false, network: true, ads: false, pin: true, scenario: true, timeline: true, preflight: true })
     expect(panelsFor(v, user).network).toBe(false)
+  })
+})
+
+describe('presenting', () => {
+  const network = { ...DEFAULT_VIEW, mode: 'benchmark' as const, compare: 'network' as const, present: true }
+  it('keeps the scenario and the strip and drops the instruments', () => {
+    expect(panelsFor(network, admin)).toEqual({ telemetry: false, benchReport: false, network: false, ads: false, pin: false, scenario: true, timeline: true, preflight: false })
+  })
+  it('playback while presenting is the players and nothing else, ads included', () => {
+    expect(panelsFor({ ...DEFAULT_VIEW, present: true }, admin)).toEqual({ telemetry: false, benchReport: false, network: false, ads: false, pin: false, scenario: false, timeline: false, preflight: false })
+  })
+  it('a non-admin never gets the scenario or the strip', () => {
+    const p = panelsFor({ ...network, present: false }, user)
+    expect([p.scenario, p.timeline, p.preflight, p.network]).toEqual([false, false, false, false])
+  })
+  it('is kept in the address and left out when off', () => {
+    expect(withView('', { ...DEFAULT_VIEW, present: true })).toBe('?present=1')
+    expect(readView('?present=1').present).toBe(true)
+    expect(readView('?present=yes').present).toBe(false)
+    expect(withView('?present=1&stream=x', DEFAULT_VIEW)).toBe('?stream=x')
+    const v = { ...network }
+    expect(readView(withView('', v))).toEqual(v)
   })
 })
 

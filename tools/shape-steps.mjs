@@ -8,7 +8,9 @@
 // 5 and 6 for 8443, each configured with the same conditions, so players on different ports do not compete. Each pipe adds half the round trip and the loss, so the round trip and the loss a packet sees round trip
 // are as `Conditions` says (and a little higher for loss).
 
-export const LAB_PORTS = Object.freeze([8441, 8442, 8443])
+import { LAB_PORTS as PORTS } from '../shared/src/net-profiles.ts'
+
+export const LAB_PORTS = Object.freeze([...PORTS])
 export const ANCHOR = 'mediacdn-lab'
 export const PIPE_UP = 1
 export const PIPE_DOWN = 2

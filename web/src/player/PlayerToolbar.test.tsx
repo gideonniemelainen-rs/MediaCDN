@@ -5,7 +5,7 @@ import { PlayerToolbar } from './PlayerToolbar'
 
 const draw = (view: PlayerView, over: { isAdmin?: boolean; adsEnabled?: boolean } = {}) =>
   renderToStaticMarkup(
-    <PlayerToolbar view={view} isAdmin={over.isAdmin ?? true} uncapped={false} adsEnabled={over.adsEnabled ?? true} adBusy={false} onMode={() => {}} onCompare={() => {}} onStats={() => {}} onLayout={() => {}} onUncapped={() => {}} onTriggerAd={() => {}} />,
+    <PlayerToolbar view={view} isAdmin={over.isAdmin ?? true} uncapped={false} adsEnabled={over.adsEnabled ?? true} adBusy={false} onMode={() => {}} onCompare={() => {}} onStats={() => {}} onLayout={() => {}} onUncapped={() => {}} onTriggerAd={() => {}} onPresent={() => {}} />,
   )
 const bench = (compare: PlayerView['compare']): PlayerView => ({ ...DEFAULT_VIEW, mode: 'benchmark', compare })
 
@@ -31,6 +31,13 @@ describe('PlayerToolbar', () => {
   it('an address naming a comparison the person may not use shows one they may', () => {
     const html = draw(bench('network'), { isAdmin: false })
     expect(html).toContain('<option value="transports" selected="">Transports</option>')
+  })
+  it('offers Present, and while presenting shows only the way out', () => {
+    expect(draw(DEFAULT_VIEW)).toContain('>Present<')
+    const html = draw({ ...DEFAULT_VIEW, present: true })
+    expect(html).toContain('Exit presenting (Esc)')
+    expect(html).not.toContain('aria-label="Mode"')
+    expect(html).not.toContain('>Present<')
   })
   it('no ad button when ads are off in the settings', () => {
     expect(draw(DEFAULT_VIEW, { adsEnabled: false })).not.toContain('Trigger ad')

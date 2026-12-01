@@ -1,0 +1,17 @@
+/* The live strip: speed of the connection above, each player's picture quality below, on the same seconds. */
+.timeline { max-width: 760px; }
+.timeline svg { width: 100%; height: auto; display: block; }
+.timeline-title { margin: 6px 0 0; color: #aaa; font-size: 13px; }
+.timeline .axis, .timeline .grid { stroke: #333; stroke-width: 1; }
+.timeline .tick { fill: #898781; font-size: 11px; }
+.timeline .net-line { stroke: #ffd479; stroke-width: 2.5; }
+.timeline .net-label { fill: #ffd479; font-size: 12px; }
+.timeline .quality { stroke-width: 2.5; }
+.timeline .quality.s0, .timeline-legend .s0 .swatch { stroke: var(--series-1, #3987e5); background: var(--series-1, #3987e5); }
+.timeline .quality.s1, .timeline-legend .s1 .swatch { stroke: var(--series-2, #d95926); background: var(--series-2, #d95926); }
+.timeline .quality.s2, .timeline-legend .s2 .swatch { stroke: var(--series-3, #199e70); background: var(--series-3, #199e70); }
+.timeline .quality.s3, .timeline-legend .s3 .swatch { stroke: var(--series-4, #c98500); background: var(--series-4, #c98500); }
+.timeline .stall { fill: rgba(255, 107, 107, .22); }
+.timeline-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 6px 0 0; padding: 0; color: #ccc; font-size: 13px; }
+.timeline-legend .swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; }
+.timeline-legend .stall-key .swatch { background: rgba(255, 107, 107, .5); height: 10px; }
