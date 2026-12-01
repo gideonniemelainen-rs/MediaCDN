@@ -2,6 +2,7 @@ import { useState } from 'react'
 import shaka from 'shaka-player'
 import { useAuth } from './auth/useAuth'
 import { saveRun } from './history/api'
+import { networkRecorder } from './network/live'
 import { buildRunPayload } from './history/run'
 import { SLOT_COUNT } from './state'
 import { capOf, toCSV, toJSON, summarize } from './telemetry/metrics'
@@ -40,7 +41,7 @@ export function TelemetryPanel() {
       now: performance.now(),
       timeOrigin: performance.timeOrigin,
       label,
-      env: { userAgent: navigator.userAgent, shaka: shaka.Player.version },
+      env: { userAgent: navigator.userAgent, shaka: shaka.Player.version, network: networkRecorder.latest() },
     })
     if (!payload) return
     setSaved({ state: 'saving' })

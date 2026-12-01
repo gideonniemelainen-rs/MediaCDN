@@ -1,7 +1,7 @@
 // Turning the live telemetry into a saved run, and a saved run back into a comparison. Pure.
 import { SLOT_COUNT } from '../state'
 import { capOf, sessionEvents, summarize, type Summary } from '../telemetry/metrics'
-import type { TelemetryEvent } from '../telemetry/types'
+import { NETWORK_SLOT, type TelemetryEvent } from '../telemetry/types'
 import type { EventsBlob, RunPayload } from './types'
 
 export interface BuildInput {
@@ -37,6 +37,10 @@ export function buildRunPayload({ events, now, timeOrigin, label, env = {}, slot
     if (before) kept.push(before)
   }
   if (!sessions.length) return null
+  // The network is not a quadrant's: keep the conditions in force when the first session began, and every change after.
+  const changes = events.filter((e) => e.slot === NETWORK_SLOT && e.type === 'net-change')
+  const inForce = changes.findLast((e) => e.t <= started)
+  kept.push(...changes.filter((e) => e === inForce || e.t > started))
   kept.sort((a, b) => a.t - b.t)
   const name = label?.trim()
   return {

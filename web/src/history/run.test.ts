@@ -70,6 +70,22 @@ describe('buildRunPayload', () => {
   })
 })
 
+describe('buildRunPayload network changes', () => {
+  const net = (t: number, rttMs: number): TelemetryEvent => ({ t, slot: -1, streamId: '', delivery: 'local', type: 'net-change', data: { rttMs } })
+  const play: TelemetryEvent[] = [
+    { t: 100, slot: 0, streamId: 'bbb-hls', delivery: 'local', type: 'load-start', data: {} },
+    { t: 200, slot: 0, streamId: 'bbb-hls', delivery: 'local', type: 'first-frame', data: {} },
+  ]
+  it('keeps the conditions in force when playback began and every change after, not the older ones', () => {
+    const p = buildRunPayload({ events: [net(10, 1), net(50, 2), ...play, net(150, 3), net(900, 4)], now: 1_000, timeOrigin: 1_000_000 })!
+    expect(p.events.filter((e) => e.type === 'net-change').map((e) => e.data.rttMs)).toEqual([2, 3, 4])
+    expect(p.events.map((e) => e.t)).toEqual([50, 100, 150, 200, 900])
+  })
+  it('a run with no network events is as before', () => {
+    expect(buildRunPayload({ events: play, now: 1_000, timeOrigin: 1_000_000 })!.events).toHaveLength(2)
+  })
+})
+
 describe('rebuildRows', () => {
   it('recomputes exactly the summaries that were saved', () => {
     const payload = buildRunPayload({ events: EVENTS, now: NOW, timeOrigin: TIME_ORIGIN })!

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PROFILES, describeConditions, type Conditions } from '@shared/net-profiles.ts'
+import { networkRecorder } from './live'
 import { applyNetwork, fetchNetwork, turnNetworkOff, type NetworkState } from './api'
 import { BANDWIDTH_STEPS, LOSS_MAX, RTT_MAX, bandwidthLabel, conditionsFromSliders, slidersFromConditions } from './sliders'
 import './network.css'
@@ -86,7 +87,8 @@ export function NetworkView({ state, message, sliders, busy, now, onSliders, onP
 }
 
 /** The live control: sliders send their value as it settles, and the panel shows what the helper reports, not what was asked. */
-export function NetworkPanel() {
+/** `pollMs` is how often the helper is asked what is applied; a scenario asks every second so each of its changes is noticed. */
+export function NetworkPanel({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
   const [state, setState] = useState<ViewState | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const mounted = useRef(true)
@@ -97,6 +99,7 @@ export function NetworkPanel() {
 
   const show = useCallback((next: NetworkState, follow: boolean) => {
     setNow(Date.now())
+    if (next.kind === 'ready') networkRecorder.observe(next.status)
     if (next.kind === 'refused') return setMessage(next.message)
     setMessage(null)
     setState(next)
@@ -110,13 +113,13 @@ export function NetworkPanel() {
       if (document.visibilityState === 'visible') void fetchNetwork().then((n) => mounted.current && show(n, true))
     }
     tick()
-    const id = setInterval(tick, POLL_MS)
+    const id = setInterval(tick, pollMs)
     return () => {
       mounted.current = false
       clearInterval(id)
       if (pending.current) clearTimeout(pending.current)
     }
-  }, [show])
+  }, [show, pollMs])
 
   const run = async (action: Promise<NetworkState>) => {
     setBusy(true)

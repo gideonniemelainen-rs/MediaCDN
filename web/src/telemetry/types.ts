@@ -10,6 +10,10 @@ export type EventType =
   | 'sample'
   | 'request'
   | 'abr-cap'
+  | 'net-change'
+
+/** A network-change event is about no quadrant: it has this slot, an empty stream id and the local delivery. */
+export const NETWORK_SLOT = -1
 
 export interface TelemetryEvent {
   /** performance.now() timestamp in ms. */
