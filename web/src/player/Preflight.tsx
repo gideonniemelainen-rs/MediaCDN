@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchPreflight, withTitles, type PreflightState, type Readiness, type Titles } from './readiness'
+import { TRANSPORTS, transportBase } from '../deliveries'
+import { fetchPreflight, probeBrowser, withBrowser, withTitles, type PreflightState, type Readiness, type Titles } from './readiness'
 import './preflight.css'
 
 const MARK = { ok: '✓', warn: '!', fail: '✗' } as const
@@ -37,7 +38,7 @@ export function PreflightView({ readiness, message, onRecheck }: { readiness: Re
           ))}
         </ul>
       )}
-      <p className="muted">HTTP/3 also needs this browser started with the lab flags (tools/chrome-lab.sh); that cannot be checked from here.</p>
+      <p className="muted">The lab's HTTP/3 also needs the browser's QUIC flag, which the Chrome from tools/chrome-lab.sh sets; that cannot be checked from here.</p>
     </div>
   )
 }
@@ -45,10 +46,14 @@ export function PreflightView({ readiness, message, onRecheck }: { readiness: Re
 /** Checks the lab now and every few seconds while it is not ready, so starting Caddy turns the card green by itself. */
 export function Preflight({ titles }: { titles: Titles }) {
   const [state, setState] = useState<PreflightState | null>(null)
+  const [browserFailed, setBrowserFailed] = useState<string[] | null>(null)
   const mounted = useRef(true)
+  const bases = TRANSPORTS.flatMap((t) => transportBase(t) ?? [])
+  const basesKey = bases.join(',')
   const check = useCallback(() => {
     void fetchPreflight().then((s) => mounted.current && setState(s))
-  }, [])
+    void probeBrowser(basesKey ? basesKey.split(',') : []).then((f) => mounted.current && setBrowserFailed(f))
+  }, [basesKey])
   useEffect(() => {
     mounted.current = true
     check()
@@ -56,7 +61,7 @@ export function Preflight({ titles }: { titles: Titles }) {
       mounted.current = false
     }
   }, [check])
-  const ready = state?.kind === 'ready' ? withTitles(state.readiness, titles) : null
+  const ready = state?.kind === 'ready' ? withBrowser(withTitles(state.readiness, titles), browserFailed, bases.length > 0) : null
   useEffect(() => {
     if (ready?.ready === true) return
     const id = setInterval(check, POLL_MS)

@@ -33,6 +33,6 @@ describe('PreflightView', () => {
     expect(html).not.toContain('Not ready')
   })
   it('always says what cannot be checked: the browser flags for HTTP/3', () => {
-    expect(draw(null)).toContain('chrome-lab.sh')
+    expect(draw(null)).toContain('QUIC flag')
   })
 })

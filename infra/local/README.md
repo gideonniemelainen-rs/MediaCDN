@@ -27,6 +27,8 @@ caddy run --config infra/local/Caddyfile --adapter caddyfile  # from the repo ro
 bash tools/chrome-lab.sh                                      # Chrome with h3 forced on localhost:8443
 ```
 
+**Open the app in that Chrome** (`chrome-lab.sh` opens `http://localhost:5173/` itself) to use the h1/h2/h3 quadrants or any Benchmark layout that uses them. The certificate is trusted by that profile only, so in your everyday browser the three TLS ports fail with Shaka error 1002 while the plain origin (Playback mode) works. The Ready? card in Benchmark → Network conditions checks this from the browser.
+
 `chrome-lab.sh` uses a fresh profile every run, so Chrome's remembered `Alt-Svc` and QUIC state cannot carry over. Without `--origin-to-force-quic-on`, the first request to :8443 would go over h2.
 
 ## Shaping with the helper (optional, needs sudo once)

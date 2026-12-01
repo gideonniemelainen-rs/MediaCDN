@@ -47,3 +47,42 @@ export function withTitles(server: Readiness, titles: Titles): Readiness {
   const checks = [...server.checks, check]
   return { ready: checks.every((c) => c.state !== 'fail'), checks }
 }
+
+export const BROWSER_COMMAND = 'bash tools/chrome-lab.sh'
+
+/**
+ * Which of these lab URLs this browser cannot reach. The server can say Caddy is listening; only the browser knows whether it
+ * trusts the lab certificate, which `tools/lab-certs.sh` does not install system-wide: only the Chrome `chrome-lab.sh` starts does.
+ * An opaque (no-cors) answer is enough: a failed TLS handshake or refused connection rejects.
+ */
+export async function probeBrowser(bases: readonly string[], fetchFn: typeof fetch = fetch, timeoutMs = 3000): Promise<string[]> {
+  const failed: string[] = []
+  await Promise.all(
+    bases.map((base) =>
+      fetchFn(`${base}/index.json`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }).then(
+        () => undefined,
+        () => void failed.push(base),
+      ),
+    ),
+  )
+  return bases.filter((b) => failed.includes(b))
+}
+
+/** The checks with the browser's added: `failed` null while it has not been asked, empty when it reached them all. No bases means no check. */
+export function withBrowser(readiness: Readiness, failed: string[] | null, configured = true): Readiness {
+  if (!configured) return readiness
+  const check: Check =
+    failed === null
+      ? { id: 'browser', label: 'This browser and the lab', state: 'warn', detail: 'checking' }
+      : failed.length === 0
+        ? { id: 'browser', label: 'This browser and the lab', state: 'ok', detail: 'reaches the lab ports over TLS' }
+        : {
+            id: 'browser',
+            label: 'This browser and the lab',
+            state: 'fail',
+            detail: `could not connect to ${failed.join(', ')}. If Caddy is running above, this browser does not trust the lab certificate: only the Chrome that tools/chrome-lab.sh starts does`,
+            fix: BROWSER_COMMAND,
+          }
+  const checks = [...readiness.checks, check]
+  return { ready: checks.every((c) => c.state !== 'fail'), checks }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchPreflight, withTitles, type Readiness } from './readiness'
+import { BROWSER_COMMAND, fetchPreflight, probeBrowser, withBrowser, withTitles, type Readiness } from './readiness'
 
 const ok: Readiness = { ready: true, checks: [{ id: 'lab', label: 'Lab listeners (Caddy)', state: 'ok', detail: 'listening' }] }
 const answer = (status: number, body: unknown) => ({ status, ok: status < 400, json: async () => body }) as Response
@@ -39,5 +39,40 @@ describe('fetchPreflight', () => {
     expect(await fetchPreflight((async () => answer(403, {})) as unknown as typeof fetch)).toEqual({ kind: 'forbidden' })
     expect(await fetchPreflight((async () => { throw new TypeError('x') }) as unknown as typeof fetch)).toEqual({ kind: 'unreachable' })
     expect(await fetchPreflight((async () => answer(500, {})) as unknown as typeof fetch)).toEqual({ kind: 'unreachable' })
+  })
+})
+
+describe('probeBrowser', () => {
+  it('lists the lab URLs this browser could not reach, in the order given, asking each with no-cors', async () => {
+    const seen: string[] = []
+    const f = (async (url: string, o: RequestInit) => {
+      seen.push(`${url} ${o.mode}`)
+      if (url.startsWith('https://localhost:8442')) throw new TypeError('Failed to fetch')
+      return {} as Response
+    }) as unknown as typeof fetch
+    expect(await probeBrowser(['https://localhost:8441', 'https://localhost:8442', 'https://localhost:8443'], f)).toEqual(['https://localhost:8442'])
+    expect(seen).toContain('https://localhost:8441/index.json no-cors')
+  })
+  it('is empty when every one answered, and when there is nothing to ask', async () => {
+    expect(await probeBrowser(['https://localhost:8441'], (async () => ({})) as unknown as typeof fetch)).toEqual([])
+    expect(await probeBrowser([])).toEqual([])
+  })
+})
+
+describe('withBrowser', () => {
+  it('fails, naming the ports and the Chrome to use, when the browser could not connect', () => {
+    const r = withBrowser(ok, ['https://localhost:8441', 'https://localhost:8443'])
+    expect(r.ready).toBe(false)
+    const c = r.checks.at(-1)!
+    expect(c).toMatchObject({ id: 'browser', state: 'fail', fix: BROWSER_COMMAND })
+    expect(c.detail).toContain('https://localhost:8441, https://localhost:8443')
+    expect(c.detail).toContain('does not trust the lab certificate')
+  })
+  it('is ok when it reached them all, a warning while checking, and absent with no lab configured', () => {
+    expect(withBrowser(ok, []).checks.at(-1)?.state).toBe('ok')
+    expect(withBrowser(ok, [])).toMatchObject({ ready: true })
+    expect(withBrowser(ok, null)).toMatchObject({ ready: true })
+    expect(withBrowser(ok, null).checks.at(-1)?.state).toBe('warn')
+    expect(withBrowser(ok, ['x'], false)).toBe(ok)
   })
 })
