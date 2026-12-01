@@ -17,6 +17,7 @@ import { useAuth } from './auth/useAuth'
 import { TelemetryPanel } from './TelemetryPanel'
 import NavBar from './NavBar'
 import { type Layout } from './player/layouts'
+import { PlainStatsOverlay } from './player/PlainStats'
 import { PlayerToolbar } from './player/PlayerToolbar'
 import { PLAYBACK_LAYOUTS } from './player/layouts'
 import { layoutFor, panelsFor, readView, withView, type Compare, type Mode, type PlayerView, type StatsView } from './player/mode'
@@ -36,7 +37,6 @@ export default function App() {
   // What the page is doing (watching, or comparing something) is in the address, so a trial run can be reopened as it was set up.
   const [view, setView] = useState<PlayerView>(() => readView(window.location.search))
   const panels = panelsFor(view, { isAdmin })
-  const showStats = view.stats !== 'off'
   // Unfocused quadrants are capped at 360p, which makes bitrate and segment times incomparable with the focused one.
   // Until someone flips the switch it follows the settings' default, which can arrive after the first render.
   const [uncappedChoice, setUncappedChoice] = useState<boolean | null>(null)
@@ -242,7 +242,8 @@ export default function App() {
                 adActive={state.ad?.slot === slot}
                 onTakeAudio={() => dispatch({ type: 'focus', slot })}
               />
-              {showStats && stream && <StatsOverlay slot={slot} delivery={delivery} />}
+              {stream && view.stats === 'technical' && <StatsOverlay slot={slot} delivery={delivery} />}
+              {stream && view.stats === 'plain' && <PlainStatsOverlay slot={slot} />}
               {state.ad?.slot === slot && (
                 <AdOverlay
                   clipUrl={state.ad.clipUrl}

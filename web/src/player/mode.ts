@@ -20,7 +20,8 @@ export const COMPARES: readonly CompareInfo[] = [
   { id: 'network', label: 'Network conditions', hint: 'What a slow or lossy connection does to playback, live', adminOnly: true },
 ]
 
-export type StatsView = 'technical' | 'off'
+/** The overlay on each quadrant: plain words for someone who does not know streaming, the technical text, or none. */
+export type StatsView = 'plain' | 'technical' | 'off'
 
 export interface PlayerView {
   mode: Mode

@@ -3,7 +3,7 @@ import { PLAYBACK_LAYOUTS } from './layouts'
 import { MODES, availableCompares, panelsFor, type Compare, type Mode, type PlayerView, type StatsView } from './mode'
 
 const MODE_LABEL: Record<Mode, string> = { playback: 'Playback', benchmark: 'Benchmark' }
-const STATS_LABEL: Record<StatsView, string> = { technical: 'Technical', off: 'Off' }
+const STATS_LABEL: Record<StatsView, string> = { plain: 'Plain', technical: 'Technical', off: 'Off' }
 
 /**
  * The Player's controls. Mode says what the page is for (watching, or comparing something); Compare, in Benchmark, says what is

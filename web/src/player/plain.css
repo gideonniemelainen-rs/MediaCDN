@@ -1,0 +1,15 @@
+/* The plain-language overlay of a quadrant: larger and calmer than the technical one, readable from across a room. */
+.plain { position: absolute; top: 34px; right: 6px; z-index: 3; min-width: 210px; padding: 8px 10px; background: rgba(0,0,0,.72); border-radius: 8px; font: 14px/1.5 system-ui, sans-serif; pointer-events: none; }
+.plain-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; pointer-events: auto; }
+.plain-label { color: #aaa; }
+.plain-value { color: #fff; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 8px; }
+.plain-value.lowered { color: #ffb454; }
+.plain-was { color: #aaa; font-size: 12px; }
+.plain-badge { background: #2b4a7a; color: #fff; border-radius: 999px; padding: 0 10px; font-weight: 600; }
+.plain-meter { display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: #333; overflow: hidden; }
+.plain-meter > span { display: block; height: 100%; background: #5cc27a; }
+.plain-meter.low > span { background: #ffb454; }
+.plain-meter.empty > span { background: #ff6b6b; }
+.plain-alert { background: #ff6b6b; color: #111; font-weight: 700; border-radius: 6px; padding: 2px 8px; margin-bottom: 6px; text-align: center; animation: plain-flash 1s steps(2) infinite; }
+@keyframes plain-flash { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .plain-alert { animation: none; } }
