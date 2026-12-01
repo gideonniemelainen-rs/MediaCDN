@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PROFILES, describeConditions, type Conditions, type LinkMode } from '@shared/net-profiles.ts'
 import { networkRecorder } from './live'
-import { applyNetwork, fetchNetwork, turnNetworkOff, type NetworkState } from './api'
+import { applyNetwork, cancelSchedule, fetchNetwork, turnNetworkOff, type NetworkState } from './api'
 import { BANDWIDTH_STEPS, LOSS_MAX, RTT_MAX, bandwidthLabel, conditionsFromSliders, slidersFromConditions } from './sliders'
 import './network.css'
 
@@ -9,7 +9,7 @@ type Sliders = ReturnType<typeof slidersFromConditions>
 /** What the view can be given: a refusal is a message above the controls, not a state of its own. */
 export type ViewState = Exclude<NetworkState, { kind: 'refused' }>
 const IDLE: Sliders = slidersFromConditions({ rttMs: 50, lossPct: 0, downKbps: null, upKbps: null, mtu: null })
-const POLL_MS = 3000
+const POLL_MS = 1000
 const DEBOUNCE_MS = 250
 
 const minutes = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.max(Math.round(ms / 1000), 0)} s`)
@@ -40,55 +40,58 @@ export function NetworkView({ state, message, sliders, link, busy, now, onSlider
     )
   }
   const s = state.status
+  // A running scenario owns the conditions: the controls follow it, and a change from here would fight its next step.
+  const driven = s.schedule?.state === 'running'
   const set = (patch: Partial<Sliders>) => onSliders({ ...sliders, ...patch })
   const last = BANDWIDTH_STEPS.length - 1
   return (
     <div className="net-panel">
-      <p className={s.active ? 'net-state on' : 'net-state'} role="status">
+      <p key={s.appliedAt} className={s.active ? 'net-state on flash' : 'net-state flash'} role="status">
         {s.active ? `Shaping the lab ports: ${s.profile ?? 'custom'}, ${describeConditions(s.conditions)}` : 'Not shaping: loopback runs as it is.'}
         {s.active && s.deadManExpiresAt !== null && <span className="muted"> · turns itself off {minutes(Math.max(s.deadManExpiresAt - now, 0))} after this page is closed</span>}
       </p>
+      {driven && <p className="net-driven">Driven by the running scenario: the controls follow it and are locked until it ends.</p>}
       {message && <p className="auth-error" role="alert">{message}</p>}
       {s.deadManFiredAt !== null && !s.active && <p className="muted">The safety timer turned shaping off earlier.</p>}
       {s.readback.failures.length > 0 && <p className="auth-error" role="alert">The system would not report: {s.readback.failures.map((f) => f.what).join(', ')}</p>}
       <div className="net-profiles" role="group" aria-label="Profiles">
         {PROFILES.map((p) => (
-          <button key={p.id} type="button" disabled={busy} aria-pressed={s.active ? s.profile === p.id : p.id === 'none'} onClick={() => onProfile(p.id)}>
+          <button key={p.id} type="button" disabled={busy || driven} aria-pressed={s.active ? s.profile === p.id : p.id === 'none'} onClick={() => onProfile(p.id)}>
             {p.id === 'none' ? 'Off' : p.label.split(' (')[0]}
           </button>
         ))}
       </div>
       <div className="net-profiles" role="group" aria-label="Link">
-        <button type="button" disabled={busy} aria-pressed={link === 'shared'} onClick={() => onLink('shared')} title="All players on the lab ports compete for one link, like people in one household">
+        <button type="button" disabled={busy || driven} aria-pressed={link === 'shared'} onClick={() => onLink('shared')} title="All players on the lab ports compete for one link, like people in one household">
           One shared link
         </button>
-        <button type="button" disabled={busy} aria-pressed={link === 'own'} onClick={() => onLink('own')} title="Each lab port gets its own link with the same conditions, so players on different ports do not compete">
+        <button type="button" disabled={busy || driven} aria-pressed={link === 'own'} onClick={() => onLink('own')} title="Each lab port gets its own link with the same conditions, so players on different ports do not compete">
           A link per port
         </button>
       </div>
       <label className="net-slider">
         <span>Round trip</span>
-        <input type="range" min={0} max={RTT_MAX} step={5} value={sliders.rttMs} onChange={(e) => set({ rttMs: Number(e.target.value) })} aria-label="Round trip time" />
+        <input type="range" min={0} max={RTT_MAX} step={5} value={sliders.rttMs} onChange={(e) => set({ rttMs: Number(e.target.value) })} aria-label="Round trip time" disabled={driven} />
         <output>{sliders.rttMs} ms</output>
       </label>
       <label className="net-slider">
         <span>Packet loss</span>
-        <input type="range" min={0} max={LOSS_MAX} step={0.1} value={sliders.lossPct} onChange={(e) => set({ lossPct: Number(e.target.value) })} aria-label="Packet loss" />
+        <input type="range" min={0} max={LOSS_MAX} step={0.1} value={sliders.lossPct} onChange={(e) => set({ lossPct: Number(e.target.value) })} aria-label="Packet loss" disabled={driven} />
         <output>{sliders.lossPct.toFixed(1)} %</output>
       </label>
       <label className="net-slider">
         <span>Download</span>
-        <input type="range" min={0} max={last} step={1} value={sliders.downPos} onChange={(e) => set({ downPos: Number(e.target.value) })} aria-label="Download bandwidth" />
+        <input type="range" min={0} max={last} step={1} value={sliders.downPos} onChange={(e) => set({ downPos: Number(e.target.value) })} aria-label="Download bandwidth" disabled={driven} />
         <output>{bandwidthLabel(BANDWIDTH_STEPS[sliders.downPos] ?? null)}</output>
       </label>
       <label className="net-slider">
         <span>Upload</span>
-        <input type="range" min={0} max={last} step={1} value={sliders.upPos} onChange={(e) => set({ upPos: Number(e.target.value) })} aria-label="Upload bandwidth" />
+        <input type="range" min={0} max={last} step={1} value={sliders.upPos} onChange={(e) => set({ upPos: Number(e.target.value) })} aria-label="Upload bandwidth" disabled={driven} />
         <output>{bandwidthLabel(BANDWIDTH_STEPS[sliders.upPos] ?? null)}</output>
       </label>
       {s.active && (
         <button type="button" onClick={onOff} disabled={busy}>
-          Turn shaping off
+          {driven ? 'Stop the scenario and turn shaping off' : 'Turn shaping off'}
         </button>
       )}
       <p className="muted">Applies to the lab ports (8441 h1, 8442 h1+h2, 8443 h1+h2+h3); with a link per port each has its own link with the same conditions. The packet size is set to 1500 bytes, as on a real link.</p>
@@ -165,7 +168,7 @@ export function NetworkPanel({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
           setLink(next)
           if (state?.kind === 'ready' && state.status.active) void run(applyNetwork({ conditions: state.status.conditions, link: next }))
         }}
-        onOff={() => void run(turnNetworkOff())}
+        onOff={() => void run(cancelSchedule().then(() => turnNetworkOff()))}
       />
     </div>
   )

@@ -307,14 +307,14 @@ export default function App() {
               <ScenarioRunner onSetup={setUpScenario} />
             </div>
           )}
-          {panels.timeline && (
-            <div className="dock-item wide">
-              <ThrottleTimeline />
-            </div>
-          )}
           {panels.network && (
             <div className="dock-item">
               <NetworkPanel />
+            </div>
+          )}
+          {panels.timeline && (
+            <div className="dock-item wide">
+              <ThrottleTimeline />
             </div>
           )}
           {panels.telemetry && (

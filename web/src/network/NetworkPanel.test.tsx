@@ -7,7 +7,7 @@ import { slidersFromConditions } from './sliders'
 
 const threeG = PROFILES.find((p) => p.id === '3g')!
 const status = (over: Partial<HelperStatus> = {}): HelperStatus => ({
-  active: true, conditions: threeG, profile: '3g', link: 'shared', appliedAt: 1, deadManMs: 900_000, deadManExpiresAt: 1_000 + 900_000, deadManFiredAt: null,
+  active: true, conditions: threeG, profile: '3g', link: 'shared', appliedAt: 1, schedule: null, deadManMs: 900_000, deadManExpiresAt: 1_000 + 900_000, deadManFiredAt: null,
   readback: { pipes: 2, rules: 2, mtu: 1500, failures: [] }, ...over,
 })
 const draw = (state: ViewState | null, message?: string, link: 'shared' | 'own' = 'shared') =>
@@ -36,6 +36,18 @@ describe('NetworkView', () => {
   })
   it('reports what the system would not say, instead of hiding it', () => {
     expect(draw({ kind: 'ready', status: status({ readback: { pipes: null, rules: 2, mtu: 1500, failures: [{ what: 'list the pipes', message: 'x' }] } }) })).toContain('list the pipes')
+  })
+  it('while a scenario runs, the controls are locked, follow it, and stopping is still possible', () => {
+    const html = draw({ kind: 'ready', status: status({ schedule: { state: 'running', startedAt: 1, changes: 3, error: null } }) })
+    expect(html).toContain('Driven by the running scenario')
+    expect((html.match(/type="range"[^>]*disabled/g) ?? []).length).toBe(4)
+    expect(html).toContain('Stop the scenario and turn shaping off')
+    expect(html).toContain('150 ms')
+  })
+  it('a finished schedule does not lock anything', () => {
+    const html = draw({ kind: 'ready', status: status({ schedule: { state: 'done', startedAt: 1, changes: 3, error: null } }) })
+    expect(html).not.toContain('Driven by')
+    expect(html).not.toMatch(/type="range"[^>]*disabled/)
   })
   it('says which link mode is in use', () => {
     expect(draw({ kind: 'ready', status: status() })).toMatch(/aria-pressed="true"[^>]*>One shared link</)

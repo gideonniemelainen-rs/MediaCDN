@@ -16,6 +16,8 @@ export interface HelperStatus {
   /** Epoch milliseconds at which shaping turns itself off if nothing renews it; null when it is off. */
   deadManExpiresAt: number | null
   deadManFiredAt: number | null
+  /** The schedule the helper is running or last ran (a scenario's), null if none ever started. While it runs it owns the conditions. */
+  schedule: { state: 'running' | 'done' | 'cancelled' | 'failed'; startedAt: number; changes: number; error: string | null } | null
   readback: { pipes: number | null; rules: number | null; mtu: number | null; failures: { what: string; message: string }[] }
 }
 

@@ -8,3 +8,9 @@
 .net-slider output { text-align: right; font-variant-numeric: tabular-nums; color: #ddd; }
 .net-down pre { background: #111; border: 1px solid #2a2a2a; border-radius: 6px; padding: 8px 12px; user-select: all; }
 @media (max-width: 600px) { .net-slider { grid-template-columns: 1fr; gap: 2px; } .net-slider output { text-align: left; } }
+.net-driven { margin: 0; color: #7ab7ff; }
+.net-state.flash { animation: net-flash 1.2s ease-out; }
+@keyframes net-flash { from { background: rgba(255, 212, 121, .35); } to { background: transparent; } }
+/* A locked slider still moves with the scenario, so it stays at full strength rather than greyed. */
+.net-slider input:disabled { opacity: 1; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .net-state.flash { animation: none; } }
