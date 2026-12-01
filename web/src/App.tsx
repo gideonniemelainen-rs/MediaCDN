@@ -16,30 +16,11 @@ import { NetworkPanel } from './network/NetworkPanel'
 import { useAuth } from './auth/useAuth'
 import { TelemetryPanel } from './TelemetryPanel'
 import NavBar from './NavBar'
+import { type Layout } from './player/layouts'
+import { PlayerToolbar } from './player/PlayerToolbar'
+import { PLAYBACK_LAYOUTS } from './player/layouts'
+import { layoutFor, panelsFor, readView, withView, type Compare, type Mode, type PlayerView, type StatsView } from './player/mode'
 import './index.css'
-
-// Fixed layouts so repeated runs are comparable. Entries are title groups or 'live'; each resolves
-// to whichever variant its quadrant's delivery offers, and to an empty quadrant if none. A slot
-// without a delivery keeps the one it already has.
-interface PresetSlot {
-  entry: string
-  delivery?: Delivery
-  /** Only meaningful for the local origin; a slot without one keeps its own. */
-  transport?: Transport | null
-}
-const same = (entry: string, delivery?: Delivery): PresetSlot[] => Array.from({ length: 4 }, () => ({ entry, delivery }))
-const PRESETS: Record<string, PresetSlot[]> = {
-  '4x same title': same('bbb'),
-  // Live is only simulated by the local origin.
-  'mixed VOD + live': ['llamigos', 'agent-327', 'bbb', 'live'].map((entry) => ({ entry, delivery: 'local' })),
-  // One title, four ways of getting it: the comparison this tool is for.
-  // One title over the lab's h1, h2 and h3 listeners, and the plain local origin for reference.
-  'compare transports': (['h1', 'h2', 'h3', null] as const).map((transport) => ({ entry: 'bbb', delivery: 'local' as const, transport })),
-  'compare deliveries': (['local', 's3-near', 's3-far', 'cdn-s3'] as const).map((delivery) => ({ entry: 'bbb', delivery })),
-}
-
-// Presets whose point is to compare quadrants: they lift the cap so the comparison is at equal quality.
-const COMPARING = new Set(['compare transports', 'compare deliveries'])
 
 export default function App() {
   // /?delivery=local&stream=<id>-hls is how the upload page opens a published title here.
@@ -50,12 +31,12 @@ export default function App() {
     if (l.stream) s = reducer(s, { type: 'setStream', slot: 0, streamId: l.stream })
     return s
   })
-  const [showStats, setShowStats] = useState(true)
-  const [showPanel, setShowPanel] = useState(true)
-  const [showBench, setShowBench] = useState(false)
-  const [showNetwork, setShowNetwork] = useState(false)
   const auth = useAuth()
   const isAdmin = auth.status === 'signedIn' && auth.user.role === 'admin'
+  // What the page is doing (watching, or comparing something) is in the address, so a trial run can be reopened as it was set up.
+  const [view, setView] = useState<PlayerView>(() => readView(window.location.search))
+  const panels = panelsFor(view, { isAdmin })
+  const showStats = view.stats !== 'off'
   // Unfocused quadrants are capped at 360p, which makes bitrate and segment times incomparable with the focused one.
   // Until someone flips the switch it follows the settings' default, which can arrive after the first render.
   const [uncappedChoice, setUncappedChoice] = useState<boolean | null>(null)
@@ -73,8 +54,9 @@ export default function App() {
 
   // A preset entry the delivery doesn't offer (e.g. a title that isn't packaged yet) falls back to
   // whichever VOD titles are available, so presets still fill the grid; 'live' stays empty if absent.
-  async function applyPreset(name: string, preset: PresetSlot[]) {
-    if (COMPARING.has(name)) setUncappedChoice(true)
+  async function applyLayout(layout: Layout) {
+    const preset = layout.slots
+    if (layout.comparing) setUncappedChoice(true)
     const deliveries = preset.map((p, slot) => p.delivery ?? latest.current.deliveries[slot])
     // Titles are discovered from each delivery's index, so wait for the ones this layout needs.
     await Promise.all(deliveries.map((d) => loadIndex(d)))
@@ -97,6 +79,25 @@ export default function App() {
     if (streamId !== latest.current.slots[slot]) dispatch({ type: 'setStream', slot, streamId })
   }
 
+  function changeView(next: PlayerView, { apply }: { apply: boolean }) {
+    setView(next)
+    window.history.replaceState(null, '', `${window.location.pathname}${withView(window.location.search, next)}`)
+    if (apply && next.mode === 'benchmark') void applyLayout(layoutFor(next.compare))
+  }
+  // Entering Benchmark sets the quadrants up for the comparison already chosen, so they are comparable from the start.
+  const onMode = (mode: Mode) => changeView({ ...view, mode }, { apply: mode === 'benchmark' })
+  const onCompare = (compare: Compare) => changeView({ ...view, compare }, { apply: true })
+  const onStats = (stats: StatsView) => changeView({ ...view, stats }, { apply: false })
+
+  // A trial run reopened from its address (?mode=benchmark&compare=…) is set up as it was, unless it names a stream of its own.
+  const reopened = useRef(false)
+  useEffect(() => {
+    if (reopened.current) return
+    reopened.current = true
+    if (view.mode === 'benchmark' && !launch.stream) void applyLayout(layoutFor(view.compare))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
+  }, [])
+
   async function triggerAd() {
     const slot = pickAdSlot(state)
     if (slot === null || state.ad) return
@@ -114,52 +115,47 @@ export default function App() {
   return (
     <div className="app">
       <NavBar current="player" />
-      <header className="bar">
-        <span className="catalog-status">
-          {indexed.map((d) => {
-            const st = statusOf(d)
-            return (
-              <span key={d} className={st.state === 'error' ? 'error' : undefined}>
-                {DELIVERY_LABEL[d]}: {st.state === 'ready' ? `${st.count} titles` : st.state === 'error' ? st.message : 'loading…'}
+      <PlayerToolbar
+        view={view}
+        isAdmin={isAdmin}
+        uncapped={uncapped}
+        adsEnabled={player.adsEnabled}
+        adBusy={!!state.ad}
+        onMode={onMode}
+        onCompare={onCompare}
+        onStats={onStats}
+        onLayout={(id) => {
+          const layout = PLAYBACK_LAYOUTS.find((l) => l.id === id)
+          if (layout) void applyLayout(layout)
+        }}
+        onUncapped={setUncappedChoice}
+        onTriggerAd={triggerAd}
+        status={
+          <>
+            <span className="catalog-status">
+              {indexed.map((d) => {
+                const st = statusOf(d)
+                return (
+                  <span key={d} className={st.state === 'error' ? 'error' : undefined}>
+                    {DELIVERY_LABEL[d]}: {st.state === 'ready' ? `${st.count} titles` : st.state === 'error' ? st.message : 'loading…'}
+                  </span>
+                )
+              })}
+            </span>
+            {indexed.length > 0 && <button onClick={reload}>Reload titles</button>}
+          </>
+        }
+        trailing={
+          <>
+            {adMessage && <span className="error">ad: {adMessage}</span>}
+            {settings.status === 'unavailable' && (
+              <span className="error" title="The pipeline server did not answer, so the delivery settings fall back to the build's defaults">
+                settings unavailable
               </span>
-            )
-          })}
-        </span>
-        {indexed.length > 0 && <button onClick={reload}>Reload titles</button>}
-        {Object.entries(PRESETS).map(([name, preset]) => (
-          <button key={name} onClick={() => void applyPreset(name, preset)}>
-            {name}
-          </button>
-        ))}
-        <label>
-          <input type="checkbox" checked={showStats} onChange={(e) => setShowStats(e.target.checked)} /> stats
-        </label>
-        <label>
-          <input type="checkbox" checked={showPanel} onChange={(e) => setShowPanel(e.target.checked)} /> telemetry
-        </label>
-        <label title="Lift the 360p cap on unfocused quadrants, so quadrants are compared at the same quality">
-          <input type="checkbox" checked={uncapped} onChange={(e) => setUncappedChoice(e.target.checked)} /> uncapped
-        </label>
-        <label>
-          <input type="checkbox" checked={showBench} onChange={(e) => setShowBench(e.target.checked)} /> benchmark
-        </label>
-        {isAdmin && (
-          <label title="Shape the lab ports' network live: round trip, loss and bandwidth">
-            <input type="checkbox" checked={showNetwork} onChange={(e) => setShowNetwork(e.target.checked)} /> network
-          </label>
-        )}
-        {player.adsEnabled && (
-          <button onClick={triggerAd} disabled={!!state.ad}>
-            Trigger ad
-          </button>
-        )}
-        {adMessage && <span className="error">ad: {adMessage}</span>}
-        {settings.status === 'unavailable' && (
-          <span className="error" title="The pipeline server did not answer, so the delivery settings fall back to the build's defaults">
-            settings unavailable
-          </span>
-        )}
-      </header>
+            )}
+          </>
+        }
+      />
 
       <div className="grid">
         {Array.from({ length: SLOT_COUNT }, (_, slot) => {
@@ -252,9 +248,9 @@ export default function App() {
         })}
       </div>
 
-      {showPanel && <TelemetryPanel />}
-      {showBench && <BenchPanel />}
-      {isAdmin && showNetwork && <NetworkPanel />}
+      {panels.telemetry && <TelemetryPanel />}
+      {panels.benchReport && <BenchPanel />}
+      {panels.network && <NetworkPanel />}
 
       <footer className="credits">
         {shown.map((s) => (
