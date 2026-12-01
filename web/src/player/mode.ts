@@ -42,12 +42,14 @@ export interface Panels {
   network: boolean
   /** The trigger for an ad over a quadrant. */
   ads: boolean
+  /** Per quadrant: adapt, or pin the best quality, so adaptive and fixed players can be compared. */
+  pin: boolean
 }
 
 export function panelsFor(view: PlayerView, { isAdmin }: { isAdmin: boolean }): Panels {
-  if (view.mode === 'playback') return { telemetry: false, benchReport: false, network: false, ads: true }
+  if (view.mode === 'playback') return { telemetry: false, benchReport: false, network: false, ads: true, pin: false }
   const network = view.compare === 'network'
-  return { telemetry: true, benchReport: !network, network: network && isAdmin, ads: false }
+  return { telemetry: true, benchReport: !network, network: network && isAdmin, ads: false, pin: true }
 }
 
 /** The layout a comparison sets up. */

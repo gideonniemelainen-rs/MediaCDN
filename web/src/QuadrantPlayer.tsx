@@ -4,6 +4,7 @@ import { UNFOCUSED_MAX_HEIGHT } from '@shared/ladder.ts'
 import { type Resolved } from './catalog'
 import { DELIVERY_LABEL, type Delivery } from './deliveries'
 import { Controls } from './Controls'
+import { applyPin } from './pin'
 import { attachTelemetry, recordAbrCap, recordLoadStart } from './telemetry/shaka'
 
 interface Props {
@@ -17,12 +18,14 @@ interface Props {
   focused: boolean
   /** Lift the 360p cap on unfocused quadrants, so quadrants can be compared at the same quality. */
   uncapped: boolean
+  /** Play the best quality allowed and never adapt. */
+  pinned: boolean
   /** An ad is covering this quadrant, so the stream's own controls are hidden. */
   adActive: boolean
   onTakeAudio: () => void
 }
 
-export function QuadrantPlayer({ slot, streamId, resolved, note, delivery, muted, focused, uncapped, adActive, onTakeAudio }: Props) {
+export function QuadrantPlayer({ slot, streamId, resolved, note, delivery, muted, focused, uncapped, pinned, adActive, onTakeAudio }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const playerRef = useRef<shaka.Player | null>(null)
@@ -33,6 +36,11 @@ export function QuadrantPlayer({ slot, streamId, resolved, note, delivery, muted
   const [error, setError] = useState<string | null>(null)
   // Browsers refuse to start audible playback before the user has interacted with the page.
   const [blocked, setBlocked] = useState(false)
+  // The load below reads this when it finishes, so a pin chosen while the stream was loading still applies to it.
+  const pinnedRef = useRef(pinned)
+  useEffect(() => {
+    pinnedRef.current = pinned
+  })
   const url = resolved?.url
   const mimeType = resolved?.mimeType
 
@@ -54,7 +62,7 @@ export function QuadrantPlayer({ slot, streamId, resolved, note, delivery, muted
         if (cancelled) return
         detach = attachTelemetry(player, video, ctx)
         recordLoadStart(ctx, url)
-        return player.load(url, null, mimeType)
+        return player.load(url, null, mimeType).then(() => applyPin(player, pinnedRef.current))
       })
       .then(() => (cancelled ? undefined : video.play()))
       .catch((e: { name?: string; code?: number; message?: string }) => {
@@ -73,8 +81,13 @@ export function QuadrantPlayer({ slot, streamId, resolved, note, delivery, muted
   useEffect(() => {
     const maxHeight = focused || uncapped ? Infinity : UNFOCUSED_MAX_HEIGHT
     playerRef.current?.configure({ abr: { restrictions: { maxHeight } } })
-    if (streamId && url) recordAbrCap({ slot, streamId, delivery }, maxHeight)
-  }, [focused, uncapped, slot, streamId, url, delivery])
+    if (streamId && url) recordAbrCap({ slot, streamId, delivery }, maxHeight, pinned)
+  }, [focused, uncapped, pinned, slot, streamId, url, delivery])
+
+  // Pinning or releasing a loaded stream changes how it adapts, not what it plays: no reload.
+  useEffect(() => {
+    if (playerRef.current && streamId && url) applyPin(playerRef.current, pinned)
+  }, [pinned, streamId, url])
 
   return (
     <>

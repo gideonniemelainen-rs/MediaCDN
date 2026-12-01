@@ -122,6 +122,6 @@ export function recordLoadStart(ctx: Ctx, url: string): void {
   telemetry.record({ ...ctx, type: 'load-start', data: { url } })
 }
 
-export function recordAbrCap(ctx: Ctx, maxHeight: number): void {
-  telemetry.record({ ...ctx, type: 'abr-cap', data: { maxHeight } })
+export function recordAbrCap(ctx: Ctx, maxHeight: number, pinned = false): void {
+  telemetry.record({ ...ctx, type: 'abr-cap', data: { maxHeight, pinned } })
 }

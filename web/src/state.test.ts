@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { initialState, isMuted, isStreamMuted, pickAdSlot, reducer } from './state'
 
+describe('setPinned', () => {
+  it('pins and unpins one quadrant and leaves the rest', () => {
+    const a = reducer(initialState, { type: 'setPinned', slot: 2, pinned: true })
+    expect(a.pinned).toEqual([false, false, true, false])
+    expect(reducer(a, { type: 'setPinned', slot: 2, pinned: false }).pinned).toEqual([false, false, false, false])
+  })
+  it('does not reload anything: streams and an ad are as they were', () => {
+    const playing = reducer(reducer(initialState, { type: 'setStream', slot: 1, streamId: 'bbb-hls' }), { type: 'startAd', slot: 1, clipUrl: 'x' })
+    const pinned = reducer(playing, { type: 'setPinned', slot: 1, pinned: true })
+    expect(pinned.slots).toBe(playing.slots)
+    expect(pinned.ad).toBe(playing.ad)
+  })
+  it('ignores a quadrant that does not exist and a change that changes nothing', () => {
+    expect(reducer(initialState, { type: 'setPinned', slot: 9, pinned: true })).toBe(initialState)
+    expect(reducer(initialState, { type: 'setPinned', slot: 0, pinned: false })).toBe(initialState)
+  })
+})
+
 describe('player state', () => {
   it('sets and clears a stream in one slot only', () => {
     const a = reducer(initialState, { type: 'setStream', slot: 2, streamId: 'bbb-dash' })

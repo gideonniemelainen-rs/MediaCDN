@@ -204,6 +204,17 @@ export default function App() {
                     ))}
                   </select>
                 )}
+                {panels.pin && (
+                  <select
+                    aria-label={`Quadrant ${slot + 1} quality`}
+                    title="Adaptive steps down when the network gets worse; pinned always plays the best quality, whatever happens"
+                    value={state.pinned[slot] ? 'pinned' : 'adaptive'}
+                    onChange={(e) => dispatch({ type: 'setPinned', slot, pinned: e.target.value === 'pinned' })}
+                  >
+                    <option value="adaptive">adaptive</option>
+                    <option value="pinned">pinned (best)</option>
+                  </select>
+                )}
                 <select
                   aria-label={`Quadrant ${slot + 1} stream`}
                   value={state.slots[slot] ?? ''}
@@ -227,6 +238,7 @@ export default function App() {
                 muted={isStreamMuted(state, slot)}
                 focused={state.focused === slot}
                 uncapped={uncapped}
+                pinned={state.pinned[slot]}
                 adActive={state.ad?.slot === slot}
                 onTakeAudio={() => dispatch({ type: 'focus', slot })}
               />

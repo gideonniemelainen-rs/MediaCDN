@@ -7,16 +7,16 @@ const user = { isAdmin: false }
 
 describe('panels', () => {
   it('playback is for watching: no telemetry, no report loader, no network, ads allowed', () => {
-    expect(panelsFor(DEFAULT_VIEW, admin)).toEqual({ telemetry: false, benchReport: false, network: false, ads: true })
+    expect(panelsFor(DEFAULT_VIEW, admin)).toEqual({ telemetry: false, benchReport: false, network: false, ads: true, pin: false })
   })
   it('a transport or delivery comparison shows the telemetry and the report loader, and no ads', () => {
     for (const compare of ['transports', 'deliveries'] as const) {
-      expect(panelsFor({ ...DEFAULT_VIEW, mode: 'benchmark', compare }, admin)).toEqual({ telemetry: true, benchReport: true, network: false, ads: false })
+      expect(panelsFor({ ...DEFAULT_VIEW, mode: 'benchmark', compare }, admin)).toEqual({ telemetry: true, benchReport: true, network: false, ads: false, pin: true })
     }
   })
   it('network conditions show the network controls to an admin only', () => {
     const v = { ...DEFAULT_VIEW, mode: 'benchmark' as const, compare: 'network' as const }
-    expect(panelsFor(v, admin)).toEqual({ telemetry: true, benchReport: false, network: true, ads: false })
+    expect(panelsFor(v, admin)).toEqual({ telemetry: true, benchReport: false, network: true, ads: false, pin: true })
     expect(panelsFor(v, user).network).toBe(false)
   })
 })

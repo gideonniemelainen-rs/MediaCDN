@@ -8,6 +8,8 @@ export interface PlayerState {
   deliveries: Delivery[]
   /** The HTTP version asked for per quadrant; null takes whatever the delivery's base URL gives. Only the local origin honours it. */
   transports: (Transport | null)[]
+  /** Per quadrant: play the best quality allowed and never adapt, so a change in the network cannot be answered by stepping down. */
+  pinned: boolean[]
   /** Index of the quadrant that owns audio. */
   focused: number
   /** Ad currently playing over a quadrant, if any. */
@@ -18,6 +20,7 @@ export type Action =
   | { type: 'setStream'; slot: number; streamId: string | null }
   | { type: 'setDelivery'; slot: number; delivery: Delivery }
   | { type: 'setTransport'; slot: number; transport: Transport | null }
+  | { type: 'setPinned'; slot: number; pinned: boolean }
   | { type: 'focus'; slot: number }
   | { type: 'startAd'; slot: number; clipUrl: string; label?: string; attribution?: string }
   | { type: 'endAd' }
@@ -26,6 +29,7 @@ export const initialState: PlayerState = {
   slots: Array(SLOT_COUNT).fill(null),
   deliveries: Array(SLOT_COUNT).fill('direct'),
   transports: Array(SLOT_COUNT).fill(null),
+  pinned: Array(SLOT_COUNT).fill(false),
   focused: 0,
   ad: null,
 }
@@ -51,6 +55,13 @@ export function reducer(state: PlayerState, action: Action): PlayerState {
       transports[action.slot] = action.transport
       // The stream reloads from another listener, so an ad over it would be orphaned.
       return { ...state, transports, ad: state.ad?.slot === action.slot ? null : state.ad }
+    }
+    case 'setPinned': {
+      // Pinning changes how the quadrant adapts, not what it plays, so nothing reloads and an ad is not orphaned.
+      if (action.slot < 0 || action.slot >= SLOT_COUNT || state.pinned[action.slot] === action.pinned) return state
+      const pinned = state.pinned.slice()
+      pinned[action.slot] = action.pinned
+      return { ...state, pinned }
     }
     case 'focus':
       return action.slot >= 0 && action.slot < SLOT_COUNT ? { ...state, focused: action.slot } : state
