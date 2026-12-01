@@ -1,0 +1,10 @@
+/* The scenario runner of the Player's Benchmark mode: the caption is for the room, so it is large. */
+.scenario-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.scenario-intro { margin: 8px 0; color: #ccc; max-width: 70ch; }
+.scenario-caption { margin: 10px 0; font-size: 22px; line-height: 1.35; color: #fff; max-width: 60ch; min-height: 3em; }
+.scenario-progress { height: 6px; background: #2a2a2a; border-radius: 3px; overflow: hidden; }
+.scenario-progress > span { display: block; height: 100%; background: #7ab7ff; transition: width 1s linear; }
+.scorecard h3 { margin: 8px 0; }
+.score-row { padding: 8px 0; border-top: 1px solid #2a2a2a; }
+.score-row p { margin: 2px 0; color: #ccc; }
+@media (prefers-reduced-motion: reduce) { .scenario-progress > span { transition: none; } }

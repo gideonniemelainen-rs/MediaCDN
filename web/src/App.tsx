@@ -19,6 +19,9 @@ import NavBar from './NavBar'
 import { type Layout } from './player/layouts'
 import { PlainStatsOverlay } from './player/PlainStats'
 import { PlayerToolbar } from './player/PlayerToolbar'
+import { ScenarioRunner } from './player/ScenarioRunner'
+import type { Scenario } from './player/scenarios'
+import { telemetry } from './telemetry/store'
 import { PLAYBACK_LAYOUTS } from './player/layouts'
 import { layoutFor, panelsFor, readView, withView, type Compare, type Mode, type PlayerView, type StatsView } from './player/mode'
 import './index.css'
@@ -98,6 +101,12 @@ export default function App() {
     if (view.mode === 'benchmark' && !launch.stream) void applyLayout(layoutFor(view.compare))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
   }, [])
+
+  // A scenario starts from a clean record: its quadrants set up, what the telemetry held before gone, so its scorecard is its own.
+  async function setUpScenario(scenario: Scenario) {
+    await applyLayout({ id: scenario.id, label: scenario.title, slots: scenario.slots, comparing: true })
+    telemetry.clear()
+  }
 
   async function triggerAd() {
     const slot = pickAdSlot(state)
@@ -264,6 +273,7 @@ export default function App() {
 
       {panels.telemetry && <TelemetryPanel />}
       {panels.benchReport && <BenchPanel />}
+      {panels.network && <ScenarioRunner onSetup={setUpScenario} />}
       {panels.network && <NetworkPanel />}
 
       <footer className="credits">
