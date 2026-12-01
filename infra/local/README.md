@@ -22,14 +22,17 @@ bash tools/lab-certs.sh
 ## Run
 
 ```
-bash scripts/dev.sh                                          # origin on :8788 and the app on :5173
+bash scripts/dev.sh
+```
+
+starts the origin (:8788), the app (:5173), Caddy (the three TLS ports) and opens a Chrome that trusts the lab certificate and forces h3 on :8443. A missing `caddy` or `mkcert` is a note, not an error. `--no-chrome` skips the browser, `--no-lab` skips Caddy and the browser. By hand, the pieces are:
+
+```
 caddy run --config infra/local/Caddyfile --adapter caddyfile  # from the repo root
 bash tools/chrome-lab.sh                                      # Chrome with h3 forced on localhost:8443
 ```
 
-**Open the app in that Chrome** (`chrome-lab.sh` opens `http://localhost:5173/` itself) to use the h1/h2/h3 quadrants or any Benchmark layout that uses them. The certificate is trusted by that profile only, so in your everyday browser the three TLS ports fail with Shaka error 1002 while the plain origin (Playback mode) works. The Ready? card in Benchmark → Network conditions checks this from the browser.
-
-`chrome-lab.sh` uses a fresh profile every run, so Chrome's remembered `Alt-Svc` and QUIC state cannot carry over. Without `--origin-to-force-quic-on`, the first request to :8443 would go over h2.
+**Use that Chrome** for the h1/h2/h3 quadrants and any Benchmark layout that uses them. The certificate is trusted by that profile only, so in your everyday browser the three TLS ports fail with Shaka error 1002 while the plain origin (Playback mode) works. The Ready? card in Benchmark → Network conditions checks this from the browser. The lab Chrome uses a fresh profile every run (so sign in again, `admin` / `admin` on a fresh database), and Chrome's remembered `Alt-Svc` and QUIC state cannot carry over. Without `--origin-to-force-quic-on`, the first request to :8443 would go over h2.
 
 ## Shaping with the helper (optional, needs sudo once)
 
