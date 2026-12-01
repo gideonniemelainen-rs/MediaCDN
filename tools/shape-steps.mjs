@@ -3,8 +3,9 @@
 // comes from a validated `Conditions` (shared/src/net-profiles.ts) and the constants below, so no caller-named string is ever
 // part of a command. `tools/shape.sh` does the same by hand and stays the manual fallback.
 //
-// Two pipes, one per direction, so bandwidth can differ: pipe 1 carries what goes to the lab ports (upload), pipe 2 what comes
-// from them (download). Each pipe adds half the round trip and the loss, so the round trip and the loss a packet sees round trip
+// Two pipes per link, one per direction, so bandwidth can differ: an odd pipe carries what goes to the lab ports (upload), the even
+// one after it what comes from them (download). Shared: pipes 1 and 2 for all ports. Own: 1 and 2 for 8441, 3 and 4 for 8442,
+// 5 and 6 for 8443, each configured with the same conditions, so players on different ports do not compete. Each pipe adds half the round trip and the loss, so the round trip and the loss a packet sees round trip
 // are as `Conditions` says (and a little higher for loss).
 
 export const LAB_PORTS = Object.freeze([8441, 8442, 8443])
@@ -13,9 +14,15 @@ export const PIPE_UP = 1
 export const PIPE_DOWN = 2
 const PF_CONF = '/etc/pf.conf'
 
-/** `dnctl pipe N config ...` for one direction. A null rate leaves the pipe unlimited (dnctl's default when `bw` is not given). */
+/** The pipes of a link mode: each `{ up, down, ports }`, the ports being the lab ports whose traffic goes through that pair. */
+export function pipeLayout(link = 'shared') {
+  if (link === 'own') return LAB_PORTS.map((port, i) => ({ up: 2 * i + 1, down: 2 * i + 2, ports: [port] }))
+  return [{ up: PIPE_UP, down: PIPE_DOWN, ports: [...LAB_PORTS] }]
+}
+
+/** `dnctl pipe N config ...` for one direction (odd pipes are upload). A null rate leaves the pipe unlimited (dnctl's default when `bw` is not given). */
 export function pipeConfig(pipe, c) {
-  const kbps = pipe === PIPE_UP ? c.upKbps : c.downKbps
+  const kbps = pipe % 2 === 1 ? c.upKbps : c.downKbps
   return {
     cmd: 'dnctl',
     args: ['pipe', String(pipe), 'config', 'delay', `${Math.round(c.rttMs / 2)}ms`, 'plr', (c.lossPct / 100).toFixed(4), ...(kbps === null ? [] : ['bw', `${kbps}Kbit/s`])],
@@ -23,36 +30,42 @@ export function pipeConfig(pipe, c) {
 }
 
 /** The rules that send the lab ports' traffic through the pipes, in pf's syntax. */
-export function pfRules() {
-  const ports = LAB_PORTS.join(', ')
-  return [
-    `dummynet in quick proto { tcp, udp } from any to any port { ${ports} } pipe ${PIPE_UP}`,
-    `dummynet in quick proto { tcp, udp } from any port { ${ports} } to any pipe ${PIPE_DOWN}`,
-  ].join('\n') + '\n'
+export function pfRules(link = 'shared') {
+  return pipeLayout(link).flatMap(({ up, down, ports }) => {
+    const list = ports.join(', ')
+    return [
+      `dummynet in quick proto { tcp, udp } from any to any port { ${list} } pipe ${up}`,
+      `dummynet in quick proto { tcp, udp } from any port { ${list} } to any pipe ${down}`,
+    ]
+  }).join('\n') + '\n'
 }
+
+/** The pipe configurations of a link mode for some conditions; `verb` says whether they are made or changed. */
+const pipeSteps = (c, link, verb) => pipeLayout(link).flatMap(({ up, down }) => [
+  { ...pipeConfig(up, c), what: `${verb} the upload pipe${link === 'own' ? ` ${up}` : ''}` },
+  { ...pipeConfig(down, c), what: `${verb} the download pipe${link === 'own' ? ` ${down}` : ''}` },
+])
 
 /** The main ruleset with the anchors added: pf only reads an anchor that the main ruleset refers to. */
 export const pfMainRuleset = (pfConf) => `${pfConf.replace(/\n?$/, '\n')}dummynet-anchor "${ANCHOR}"\nanchor "${ANCHOR}"\n`
 
 /** What turns shaping on from nothing. `mtu` (the lo0 MTU wanted, or null) is set first. */
-export function onSteps(c, { pfConf }) {
+export function onSteps(c, { pfConf, link = 'shared' }) {
   return [
     ...(c.mtu === null ? [] : [{ cmd: 'ifconfig', args: ['lo0', 'mtu', String(c.mtu)], what: 'set the loopback MTU' }]),
-    { ...pipeConfig(PIPE_UP, c), what: 'configure the upload pipe' },
-    { ...pipeConfig(PIPE_DOWN, c), what: 'configure the download pipe' },
+    ...pipeSteps(c, link, 'configure'),
     { cmd: 'pfctl', args: ['-q', '-f', '-'], input: pfMainRuleset(pfConf), what: 'load the anchors into the main ruleset' },
-    { cmd: 'pfctl', args: ['-q', '-a', ANCHOR, '-f', '-'], input: pfRules(), what: 'load the lab rules' },
+    { cmd: 'pfctl', args: ['-q', '-a', ANCHOR, '-f', '-'], input: pfRules(link), what: 'load the lab rules' },
     { cmd: 'pfctl', args: ['-E'], what: 'enable pf', captureToken: true },
   ]
 }
 
 /** What changes conditions while shaping is already on: the live pipes are reconfigured in place, and the MTU if it differs. */
-export function updateSteps(c, previous) {
+export function updateSteps(c, previous, link = 'shared') {
   const mtuChanged = c.mtu !== previous.mtu
   return [
     ...(mtuChanged && c.mtu !== null ? [{ cmd: 'ifconfig', args: ['lo0', 'mtu', String(c.mtu)], what: 'set the loopback MTU' }] : []),
-    { ...pipeConfig(PIPE_UP, c), what: 'reconfigure the upload pipe' },
-    { ...pipeConfig(PIPE_DOWN, c), what: 'reconfigure the download pipe' },
+    ...pipeSteps(c, link, 'reconfigure'),
   ]
 }
 

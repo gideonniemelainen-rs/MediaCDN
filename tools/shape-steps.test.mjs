@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { ANCHOR, LAB_PORTS, countPipes, countRules, offSteps, onSteps, parseMtu, parseToken, pfMainRuleset, pfRules, pipeConfig, readbackSteps, updateSteps } from './shape-steps.mjs'
+import { ANCHOR, LAB_PORTS, pipeLayout, countPipes, countRules, offSteps, onSteps, parseMtu, parseToken, pfMainRuleset, pfRules, pipeConfig, readbackSteps, updateSteps } from './shape-steps.mjs'
 
 const c = (over = {}) => ({ rttMs: 80, lossPct: 1, downKbps: null, upKbps: null, mtu: null, ...over })
 const line = (s) => [s.cmd, ...s.args].join(' ')
@@ -33,6 +33,28 @@ describe('rules', () => {
     const m = pfMainRuleset('scrub-anchor "x"\nanchor "y"')
     assert.ok(m.startsWith('scrub-anchor "x"\nanchor "y"\n'))
     assert.match(m, new RegExp(`dummynet-anchor "${ANCHOR}"\\nanchor "${ANCHOR}"\\n$`))
+  })
+})
+
+describe('a link of its own per port', () => {
+  test('each port gets its own pair of pipes, odd up and even down', () => {
+    assert.deepEqual(pipeLayout('own'), [{ up: 1, down: 2, ports: [8441] }, { up: 3, down: 4, ports: [8442] }, { up: 5, down: 6, ports: [8443] }])
+    assert.deepEqual(pipeLayout('shared'), [{ up: 1, down: 2, ports: [8441, 8442, 8443] }])
+    assert.deepEqual(pipeLayout(), pipeLayout('shared'))
+  })
+  test('six rules, each port through its own pipes, and the shared rules are unchanged', () => {
+    const r = pfRules('own').trim().split('\n')
+    assert.equal(r.length, 6)
+    assert.match(r[2], /to any port \{ 8442 \} pipe 3$/)
+    assert.match(r[5], /from any port \{ 8443 \} to any pipe 6$/)
+    assert.equal(pfRules('shared'), pfRules())
+  })
+  test('every pipe is configured with the conditions, and the direction follows the pipe number', () => {
+    const steps = onSteps(c({ downKbps: 1000, upKbps: 500 }), { pfConf: '', link: 'own' }).filter((s) => s.cmd === 'dnctl').map(line)
+    assert.equal(steps.length, 6)
+    assert.deepEqual(steps.filter((l) => /bw 500Kbit/.test(l)).map((l) => l.split(' ')[2]), ['1', '3', '5'])
+    assert.deepEqual(steps.filter((l) => /bw 1000Kbit/.test(l)).map((l) => l.split(' ')[2]), ['2', '4', '6'])
+    assert.equal(updateSteps(c(), c(), 'own').filter((s) => s.cmd === 'dnctl').length, 6)
   })
 })
 

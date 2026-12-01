@@ -1,6 +1,6 @@
 // Client for the pipeline server's /network routes (admin only), which forward to the root helper. A helper that is not running is
 // a state the panel shows with how to start it, not an error.
-import type { Conditions } from '@shared/net-profiles.ts'
+import type { Conditions, LinkMode } from '@shared/net-profiles.ts'
 import { sessionEnded } from '../auth/store'
 
 const BASE = '/api/pipeline/network'
@@ -9,6 +9,8 @@ export interface HelperStatus {
   active: boolean
   conditions: Conditions
   profile: string | null
+  /** Whether the lab ports share one link or each has its own. */
+  link: LinkMode
   appliedAt: number | null
   deadManMs: number
   /** Epoch milliseconds at which shaping turns itself off if nothing renews it; null when it is off. */
@@ -44,7 +46,7 @@ export async function fetchNetwork(fetchFn: typeof fetch = fetch): Promise<Netwo
   return call('GET', '', undefined, fetchFn)
 }
 
-export async function applyNetwork(change: { profile: string } | { conditions: Conditions }, fetchFn: typeof fetch = fetch): Promise<NetworkState> {
+export async function applyNetwork(change: ({ profile: string } | { conditions: Conditions }) & { link?: LinkMode }, fetchFn: typeof fetch = fetch): Promise<NetworkState> {
   const sent = await call('PUT', '/conditions', change, fetchFn)
   return sent.kind === 'ready' ? fetchNetwork(fetchFn) : sent
 }

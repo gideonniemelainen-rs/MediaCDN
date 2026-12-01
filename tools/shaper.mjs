@@ -24,7 +24,7 @@ export class ShaperError extends Error {
 const show = (s) => [s.cmd, ...s.args].join(' ')
 
 export function createShaper({ run, clock = REAL_CLOCK, deadManMs = DEAD_MAN_MS, log = () => {} }) {
-  const state = { active: false, conditions: { ...UNSHAPED }, profile: null, appliedAt: null, token: null, originalMtu: null, deadManFiredAt: null, deadMan: null, deadManExpiresAt: null }
+  const state = { active: false, conditions: { ...UNSHAPED }, profile: null, link: 'shared', appliedAt: null, token: null, originalMtu: null, deadManFiredAt: null, deadMan: null, deadManExpiresAt: null }
   let schedule = null
   const listeners = new Set()
   let queue = Promise.resolve()
@@ -72,12 +72,12 @@ export function createShaper({ run, clock = REAL_CLOCK, deadManMs = DEAD_MAN_MS,
     return r?.code === 0 ? parseMtu(r.stdout) : null
   }
 
-  async function turnOn(c) {
+  async function turnOn(c, link) {
     const pf = await run(pfConfStep()).catch((e) => ({ code: -1, stderr: e.message }))
     if (pf.code !== 0) throw new ShaperError(`could not read /etc/pf.conf: ${(pf.stderr || '').trim()}`)
     if (c.mtu !== null && state.originalMtu === null) state.originalMtu = await readMtu()
     state.token = null
-    const failures = await runSteps(onSteps(c, { pfConf: pf.stdout }))
+    const failures = await runSteps(onSteps(c, { pfConf: pf.stdout, link }))
     if (failures.length) {
       // Nothing half-applied is kept.
       const undo = await runSteps(offSteps({ token: state.token, originalMtu: state.originalMtu }), { all: true })
@@ -87,17 +87,19 @@ export function createShaper({ run, clock = REAL_CLOCK, deadManMs = DEAD_MAN_MS,
     state.active = true
   }
 
-  async function applyNow(c, profile) {
+  async function applyNow(c, profile, link = state.link) {
     if (isUnshaped(c)) return turnOffNow()
-    if (!state.active) await turnOn(c)
+    // Another link mode needs other pipes and rules, so it is a fresh turn-on rather than a change in place.
+    if (state.active && link !== state.link) await turnOffNow()
+    if (!state.active) await turnOn(c, link)
     else {
       if (c.mtu !== null && c.mtu !== state.conditions.mtu && state.originalMtu === null) state.originalMtu = await readMtu()
-      const failures = await runSteps(updateSteps(c, state.conditions))
+      const failures = await runSteps(updateSteps(c, state.conditions, link))
       if (failures.length) throw new ShaperError(`could not change the conditions: ${failures[0].what} failed (${failures[0].message})`, { failures })
     }
-    Object.assign(state, { conditions: { ...c }, profile, appliedAt: clock.now() })
+    Object.assign(state, { conditions: { ...c }, profile, link, appliedAt: clock.now() })
     arm()
-    const ack = { appliedAt: state.appliedAt, conditions: { ...c }, profile }
+    const ack = { appliedAt: state.appliedAt, conditions: { ...c }, profile, link }
     for (const l of listeners) l(ack)
     return ack
   }
@@ -105,14 +107,14 @@ export function createShaper({ run, clock = REAL_CLOCK, deadManMs = DEAD_MAN_MS,
   async function turnOffNow() {
     const failures = await runSteps(offSteps({ token: state.token, originalMtu: state.originalMtu }), { all: true })
     if (failures.length) throw new ShaperError(`could not turn shaping off: ${failures.map((f) => `${f.what} (${f.message})`).join('; ')}. Run "sudo bash tools/shape.sh off" if the lab still looks shaped.`, { failures })
-    Object.assign(state, { active: false, conditions: { ...UNSHAPED }, profile: null, appliedAt: clock.now(), token: null, originalMtu: null })
+    Object.assign(state, { active: false, conditions: { ...UNSHAPED }, profile: null, link: 'shared', appliedAt: clock.now(), token: null, originalMtu: null })
     arm()
     const ack = { appliedAt: state.appliedAt, conditions: { ...UNSHAPED }, profile: null }
     for (const l of listeners) l(ack)
     return ack
   }
 
-  const apply = (conditions, { profile = null } = {}) => serial(() => applyNow(conditions, profile))
+  const apply = (conditions, { profile = null, link } = {}) => serial(() => applyNow(conditions, profile, link))
   const off = () => serial(turnOffNow)
 
   function cancelSchedule() {
@@ -165,6 +167,7 @@ export function createShaper({ run, clock = REAL_CLOCK, deadManMs = DEAD_MAN_MS,
       active: state.active,
       conditions: { ...state.conditions },
       profile: state.profile,
+      link: state.link,
       appliedAt: state.appliedAt,
       deadManMs,
       deadManExpiresAt: state.deadManExpiresAt,

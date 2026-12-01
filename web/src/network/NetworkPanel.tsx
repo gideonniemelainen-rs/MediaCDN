@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PROFILES, describeConditions, type Conditions } from '@shared/net-profiles.ts'
+import { PROFILES, describeConditions, type Conditions, type LinkMode } from '@shared/net-profiles.ts'
 import { networkRecorder } from './live'
 import { applyNetwork, fetchNetwork, turnNetworkOff, type NetworkState } from './api'
 import { BANDWIDTH_STEPS, LOSS_MAX, RTT_MAX, bandwidthLabel, conditionsFromSliders, slidersFromConditions } from './sliders'
@@ -15,14 +15,16 @@ const DEBOUNCE_MS = 250
 const minutes = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.max(Math.round(ms / 1000), 0)} s`)
 
 /** What the panel draws; the container below owns the timers. `now` is passed in so the countdown is testable. */
-export function NetworkView({ state, message, sliders, busy, now, onSliders, onProfile, onOff }: {
+export function NetworkView({ state, message, sliders, link, busy, now, onSliders, onProfile, onLink, onOff }: {
   state: ViewState | null
   message?: string | null
   sliders: Sliders
+  link: LinkMode
   busy: boolean
   now: number
   onSliders: (s: Sliders) => void
   onProfile: (id: string) => void
+  onLink: (link: LinkMode) => void
   onOff: () => void
 }) {
   if (state === null) return <p className="muted">Checking the network helper…</p>
@@ -56,6 +58,14 @@ export function NetworkView({ state, message, sliders, busy, now, onSliders, onP
           </button>
         ))}
       </div>
+      <div className="net-profiles" role="group" aria-label="Link">
+        <button type="button" disabled={busy} aria-pressed={link === 'shared'} onClick={() => onLink('shared')} title="All players on the lab ports compete for one link, like people in one household">
+          One shared link
+        </button>
+        <button type="button" disabled={busy} aria-pressed={link === 'own'} onClick={() => onLink('own')} title="Each lab port gets its own link with the same conditions, so players on different ports do not compete">
+          A link per port
+        </button>
+      </div>
       <label className="net-slider">
         <span>Round trip</span>
         <input type="range" min={0} max={RTT_MAX} step={5} value={sliders.rttMs} onChange={(e) => set({ rttMs: Number(e.target.value) })} aria-label="Round trip time" />
@@ -81,7 +91,7 @@ export function NetworkView({ state, message, sliders, busy, now, onSliders, onP
           Turn shaping off
         </button>
       )}
-      <p className="muted">Applies to every playback on the lab ports (8441 h1, 8442 h1+h2, 8443 h1+h2+h3) at once. The packet size is set to 1500 bytes, as on a real link.</p>
+      <p className="muted">Applies to the lab ports (8441 h1, 8442 h1+h2, 8443 h1+h2+h3); with a link per port each has its own link with the same conditions. The packet size is set to 1500 bytes, as on a real link.</p>
     </div>
   )
 }
@@ -93,6 +103,7 @@ export function NetworkPanel({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
   const [message, setMessage] = useState<string | null>(null)
   const mounted = useRef(true)
   const [sliders, setSliders] = useState<Sliders>(IDLE)
+  const [link, setLink] = useState<LinkMode>('shared')
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -104,7 +115,10 @@ export function NetworkPanel({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
     setMessage(null)
     setState(next)
     // The sliders follow the helper (a profile, or a change made elsewhere) unless a drag is waiting to be sent.
-    if (follow && next.kind === 'ready' && next.status.active && pending.current === null) setSliders(slidersFromConditions(next.status.conditions))
+    if (follow && next.kind === 'ready' && next.status.active && pending.current === null) {
+      setSliders(slidersFromConditions(next.status.conditions))
+      setLink(next.status.link)
+    }
   }, [])
 
   useEffect(() => {
@@ -132,7 +146,7 @@ export function NetworkPanel({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
     pending.current = setTimeout(() => {
       pending.current = null
       const conditions: Conditions = conditionsFromSliders(next)
-      void applyNetwork({ conditions }).then((n) => show(n, false))
+      void applyNetwork({ conditions, link }).then((n) => show(n, false))
     }, DEBOUNCE_MS)
   }
   return (
@@ -142,10 +156,15 @@ export function NetworkPanel({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
         state={state}
         message={message}
         sliders={sliders}
+        link={link}
         busy={busy}
         now={now}
         onSliders={onSliders}
-        onProfile={(id) => void run(id === 'none' ? turnNetworkOff() : applyNetwork({ profile: id }))}
+        onProfile={(id) => void run(id === 'none' ? turnNetworkOff() : applyNetwork({ profile: id, link }))}
+        onLink={(next) => {
+          setLink(next)
+          if (state?.kind === 'ready' && state.status.active) void run(applyNetwork({ conditions: state.status.conditions, link: next }))
+        }}
         onOff={() => void run(turnNetworkOff())}
       />
     </div>

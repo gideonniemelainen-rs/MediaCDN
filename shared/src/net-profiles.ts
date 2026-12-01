@@ -31,6 +31,10 @@ export const PROFILES: readonly NetProfile[] = [
   { id: '3g', label: '3G (150 ms, 1 % loss, 1.6 Mbps)', rttMs: 150, lossPct: 1, downKbps: 1_600, upKbps: 768, mtu: 1500 },
 ]
 
+/** `shared`: the lab ports share one link, so players on them compete. `own`: each port has a link of its own with the same conditions. */
+export const LINKS = ['shared', 'own'] as const
+export type LinkMode = (typeof LINKS)[number]
+
 export const profileById = (id: string): NetProfile | undefined => PROFILES.find((p) => p.id === id)
 
 export const LIMITS = {
@@ -75,20 +79,22 @@ export function validateConditions(input: unknown): Checked<Conditions> {
   return errors.length ? { ok: false, errors: Object.fromEntries(errors) } : { ok: true, value: out as unknown as Conditions }
 }
 
-/** What a request to change the network names: a stored profile by id, or explicit conditions. Exactly one. */
-export function resolveConditions(input: unknown): Checked<{ conditions: Conditions; profile: string | null }> {
+/** What a request to change the network names: a stored profile by id, or explicit conditions (exactly one), and optionally the link mode (null: leave as it is). */
+export function resolveConditions(input: unknown): Checked<{ conditions: Conditions; profile: string | null; link: LinkMode | null }> {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return { ok: false, errors: { '': 'must be an object' } }
   const o = input as Record<string, unknown>
-  const extra = Object.keys(o).filter((k) => k !== 'profile' && k !== 'conditions')
+  const extra = Object.keys(o).filter((k) => k !== 'profile' && k !== 'conditions' && k !== 'link')
   if (extra.length) return { ok: false, errors: Object.fromEntries(extra.map((k) => [k, 'unknown field'])) }
   if ((o.profile === undefined) === (o.conditions === undefined)) return { ok: false, errors: { '': 'give either a profile or conditions' } }
+  if (o.link !== undefined && !(LINKS as readonly unknown[]).includes(o.link)) return { ok: false, errors: { link: `must be one of ${LINKS.join(', ')}` } }
+  const link = (o.link as LinkMode | undefined) ?? null
   if (o.profile !== undefined) {
     const p = typeof o.profile === 'string' ? profileById(o.profile) : undefined
     if (!p) return { ok: false, errors: { profile: `must be one of ${PROFILES.map((x) => x.id).join(', ')}` } }
-    return { ok: true, value: { conditions: toConditions(p), profile: p.id } }
+    return { ok: true, value: { conditions: toConditions(p), profile: p.id, link } }
   }
   const c = validateConditions(o.conditions)
-  return c.ok ? { ok: true, value: { conditions: c.value, profile: null } } : { ok: false, errors: Object.fromEntries(Object.entries(c.errors).map(([k, v]) => [k ? `conditions.${k}` : 'conditions', v])) }
+  return c.ok ? { ok: true, value: { conditions: c.value, profile: null, link } } : { ok: false, errors: Object.fromEntries(Object.entries(c.errors).map(([k, v]) => [k ? `conditions.${k}` : 'conditions', v])) }
 }
 
 const toConditions = (p: Conditions): Conditions => ({ rttMs: p.rttMs, lossPct: p.lossPct, downKbps: p.downKbps, upKbps: p.upKbps, mtu: p.mtu })

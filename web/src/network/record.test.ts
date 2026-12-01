@@ -6,7 +6,7 @@ import { createNetworkRecorder } from './record'
 
 const threeG = PROFILES.find((p) => p.id === '3g')!
 const status = (over: Partial<HelperStatus> = {}): HelperStatus => ({
-  active: true, conditions: threeG, profile: '3g', appliedAt: 1_000_500, deadManMs: 9e5, deadManExpiresAt: null, deadManFiredAt: null,
+  active: true, conditions: threeG, profile: '3g', link: 'shared', appliedAt: 1_000_500, deadManMs: 9e5, deadManExpiresAt: null, deadManFiredAt: null,
   readback: { pipes: 2, rules: 2, mtu: 1500, failures: [] }, ...over,
 })
 const setup = (now = 5_000) => {

@@ -46,7 +46,7 @@ describe('resolveConditions', () => {
     assert.deepEqual(p.ok && p.value.profile, '3g')
     assert.equal(p.ok && p.value.conditions.rttMs, 150)
     const e = resolveConditions({ conditions: c() })
-    assert.deepEqual(e.ok && e.value, { conditions: c(), profile: null })
+    assert.deepEqual(e.ok && e.value, { conditions: c(), profile: null, link: null })
     assert.ok(errorsOf(resolveConditions({}))?.[''])
     assert.ok(errorsOf(resolveConditions({ profile: '3g', conditions: c() }))?.[''])
   })
@@ -54,6 +54,15 @@ describe('resolveConditions', () => {
     assert.match(errorsOf(resolveConditions({ profile: 'dialup' }))!.profile, /one of none, broadband/)
     assert.deepEqual(errorsOf(resolveConditions({ conditions: c({ mtu: 1 }) })), { 'conditions.mtu': 'must be null or bytes from 576 to 16384' })
     assert.deepEqual(errorsOf(resolveConditions({ profile: 'none', extra: 1 })), { extra: 'unknown field' })
+  })
+})
+
+describe('resolveConditions link mode', () => {
+  test('the link mode is optional, shared or own, and never another word', () => {
+    assert.equal((resolveConditions({ profile: '3g', link: 'own' }) as { value: { link: string } }).value.link, 'own')
+    assert.equal((resolveConditions({ profile: '3g', link: 'shared' }) as { value: { link: string } }).value.link, 'shared')
+    assert.equal((resolveConditions({ profile: '3g' }) as { value: { link: string | null } }).value.link, null)
+    assert.deepEqual(errorsOf(resolveConditions({ profile: '3g', link: 'private' })), { link: 'must be one of shared, own' })
   })
 })
 

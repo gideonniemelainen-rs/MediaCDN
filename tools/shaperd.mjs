@@ -71,7 +71,7 @@ export function createShaperd({ shaper, token, port = DEFAULT_PORT }) {
       if (path === '/conditions' && req.method === 'PUT') {
         const asked = resolveConditions(await readJson(req))
         if (!asked.ok) return json(res, 400, { error: 'invalid conditions', errors: asked.errors })
-        return json(res, 200, await shaper.apply(asked.value.conditions, { profile: asked.value.profile }))
+        return json(res, 200, await shaper.apply(asked.value.conditions, { profile: asked.value.profile, link: asked.value.link ?? undefined }))
       }
       if (path === '/conditions' && req.method === 'DELETE') return json(res, 200, await shaper.off())
       if (path === '/schedule' && req.method === 'POST') {

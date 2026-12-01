@@ -69,6 +69,23 @@ describe('turning on, changing and off', () => {
     await shaper.apply(c({ downKbps: 1000 }))
     assert.deepEqual(f.took(before), ['dnctl pipe 1 config delay 40ms plr 0.0100', 'dnctl pipe 2 config delay 40ms plr 0.0100 bw 1000Kbit/s'])
   })
+  test('another link mode is a fresh turn-on, the same one is a change in place, and off goes back to shared', async () => {
+    const { shaper, f } = make()
+    assert.equal((await shaper.apply(c(), { link: 'own' })).link, 'own')
+    assert.equal(f.calls.filter((l) => l.startsWith('dnctl pipe')).length, 6)
+    let before = f.calls.length
+    await shaper.apply(c({ rttMs: 20 }), { link: 'own' })
+    assert.ok(!f.took(before).some((l) => l.startsWith('pfctl')), 'same link: pipes only')
+    await shaper.apply(c({ rttMs: 30 }))
+    assert.equal((await shaper.status()).link, 'own', 'no link given keeps the current one')
+    before = f.calls.length
+    assert.equal((await shaper.apply(c(), { link: 'shared' })).link, 'shared')
+    const took = f.took(before)
+    assert.ok(took.indexOf('dnctl -q flush') < took.indexOf('pfctl -E'), 'the own-link pipes are removed before the shared ones are made')
+    assert.equal(took.filter((l) => l.startsWith('dnctl pipe')).length, 2)
+    await shaper.off()
+    assert.equal((await shaper.status()).link, 'shared')
+  })
   test('the MTU is read before it is first changed, and put back when shaping ends', async () => {
     const { shaper, f } = make({ run: { mtu: 16384 } })
     await shaper.apply(c({ mtu: 1500 }))
