@@ -1,5 +1,5 @@
 import { parseIndex, type TitleIndex } from '@shared/title-layout.ts'
-import { CATALOG, resolveStream, streamsFromIndexes, type Stream } from './catalog'
+import { CATALOG, resolveStream, streamsFromIndexes, type Protocol, type Stream } from './catalog'
 import { INDEXED_DELIVERIES, type Delivery, baseVarOf, indexUrl, isIndexed, subscribeDeliveries } from './deliveries'
 
 // Title indexes: what each packaged origin currently offers, and the streams derived from them. This is the mutable
@@ -122,9 +122,11 @@ export function findStream(id: string | null): Stream | undefined {
 
 /**
  * The stream a preset entry stands for under a delivery: a title group (first variant offered) or
- * the literal 'live' (first live stream offered).
+ * the literal 'live' (first live stream offered). A format narrows a title group to its HLS or DASH stream.
  */
-export function pickForPreset(entry: string, delivery: Delivery): Stream | undefined {
+export function pickForPreset(entry: string, delivery: Delivery, format?: Protocol): Stream | undefined {
   const offered = streamsFor(delivery)
-  return entry === 'live' ? offered.find((s) => s.kind === 'LIVE') : offered.find((s) => s.group === entry)
+  if (entry === 'live') return offered.find((s) => s.kind === 'LIVE')
+  // With a format asked for, only a variant in it will do (HLS and DASH of one title are different streams of one group).
+  return offered.find((s) => s.group === entry && (!format || s.variants[delivery]?.protocol === format))
 }

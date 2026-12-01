@@ -1,5 +1,6 @@
 // The quadrant layouts the Player can set up in one go. Pure data: a layout names, per quadrant, a title entry, optionally the
 // delivery and the transport; the Player resolves each against what the deliveries actually offer.
+import type { Protocol } from '../catalog'
 import type { Delivery, Transport } from '../deliveries'
 
 export interface LayoutSlot {
@@ -9,6 +10,10 @@ export interface LayoutSlot {
   delivery?: Delivery
   /** Only meaningful for the local origin; a slot without one keeps its own. */
   transport?: Transport | null
+  /** Which format of the title: its HLS or its DASH stream. Without one, whichever the delivery offers first. */
+  format?: Protocol
+  /** Play the best quality allowed and never adapt. Without it the quadrant keeps its own setting. */
+  pinned?: boolean
 }
 
 export interface Layout {

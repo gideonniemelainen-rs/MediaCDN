@@ -60,13 +60,14 @@ export default function App() {
     const deliveries = preset.map((p, slot) => p.delivery ?? latest.current.deliveries[slot])
     // Titles are discovered from each delivery's index, so wait for the ones this layout needs.
     await Promise.all(deliveries.map((d) => loadIndex(d)))
-    preset.forEach(({ entry }, slot) => {
+    preset.forEach(({ entry, format, pinned }, slot) => {
       const delivery = deliveries[slot]
       const vod = streamsFor(delivery).filter((s) => s.kind === 'VOD')
-      const pick = pickForPreset(entry, delivery) ?? (entry === 'live' ? undefined : vod[slot % Math.max(1, vod.length)])
+      const pick = pickForPreset(entry, delivery, format) ?? (entry === 'live' ? undefined : vod[slot % Math.max(1, vod.length)])
       dispatch({ type: 'setDelivery', slot, delivery })
       if (preset[slot].transport !== undefined) dispatch({ type: 'setTransport', slot, transport: preset[slot].transport ?? null })
       dispatch({ type: 'setStream', slot, streamId: pick?.id ?? null })
+      if (pinned !== undefined) dispatch({ type: 'setPinned', slot, pinned })
     })
   }
 
