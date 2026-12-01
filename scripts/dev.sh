@@ -80,6 +80,12 @@ echo "  app        http://localhost:5173        (sign in as admin / admin on fir
 echo "  upload     http://localhost:5173/upload/"
 echo "  origin     http://localhost:8788"
 echo "  pipeline   http://127.0.0.1:8790/api/pipeline/health"
+# The lab listeners (8441-8443) are Caddy's: without it the h1/h2/h3 quadrants fail with Shaka error 1002.
+if nc -z 127.0.0.1 8442 2>/dev/null; then
+  echo "  lab        Caddy listening on 8441-8443 (h1 / h2 / h3)"
+else
+  echo "  lab        Caddy not running, so the h1/h2/h3 quadrants will fail (Shaka 1002); in another terminal: caddy run --config infra/local/Caddyfile --adapter caddyfile"
+fi
 if [ "$(uname)" = "Darwin" ]; then
   if [ -f "$HOME/.mediacdn-shaperd.json" ] && nc -z 127.0.0.1 "$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.mediacdn-shaperd.json")))["port"])' 2>/dev/null || echo 8791)" 2>/dev/null; then
     echo "  network    helper running (Player -> network)"
