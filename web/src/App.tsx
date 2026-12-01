@@ -23,6 +23,7 @@ import { Preflight } from './player/Preflight'
 import { ScenarioRunner } from './player/ScenarioRunner'
 import { ThrottleTimeline } from './player/ThrottleTimeline'
 import type { Titles } from './player/readiness'
+import './player/dock.css'
 import './player/present.css'
 import type { Scenario } from './player/scenarios'
 import { telemetry } from './telemetry/store'
@@ -44,6 +45,8 @@ export default function App() {
   // What the page is doing (watching, or comparing something) is in the address, so a trial run can be reopened as it was set up.
   const [view, setView] = useState<PlayerView>(() => readView(window.location.search))
   const panels = panelsFor(view, { isAdmin })
+  // Panels below the players: with any, the page scrolls and the players keep a fixed height, instead of every panel squeezing them.
+  const hasDock = panels.telemetry || panels.benchReport || panels.network || panels.scenario || panels.timeline || panels.preflight
   // Unfocused quadrants are capped at 360p, which makes bitrate and segment times incomparable with the focused one.
   // Until someone flips the switch it follows the settings' default, which can arrive after the first render.
   const [uncappedChoice, setUncappedChoice] = useState<boolean | null>(null)
@@ -143,7 +146,7 @@ export default function App() {
   const shown = [...new Set(state.slots)].map(findStream).filter((s) => s !== undefined)
 
   return (
-    <div className={view.present ? 'app present' : 'app'}>
+    <div className={`app${view.present ? ' present' : ''}${hasDock ? ' dock-open' : ''}`}>
       {!view.present && <NavBar current="player" />}
       <PlayerToolbar
         view={view}
@@ -292,12 +295,40 @@ export default function App() {
         })}
       </div>
 
-      {panels.telemetry && <TelemetryPanel />}
-      {panels.benchReport && <BenchPanel />}
-      {panels.preflight && <Preflight titles={localTitles} />}
-      {panels.scenario && <ScenarioRunner onSetup={setUpScenario} />}
-      {panels.timeline && <ThrottleTimeline />}
-      {panels.network && <NetworkPanel />}
+      {hasDock && (
+        <div className="dock">
+          {panels.preflight && (
+            <div className="dock-item">
+              <Preflight titles={localTitles} />
+            </div>
+          )}
+          {panels.scenario && (
+            <div className="dock-item">
+              <ScenarioRunner onSetup={setUpScenario} />
+            </div>
+          )}
+          {panels.timeline && (
+            <div className="dock-item wide">
+              <ThrottleTimeline />
+            </div>
+          )}
+          {panels.network && (
+            <div className="dock-item">
+              <NetworkPanel />
+            </div>
+          )}
+          {panels.telemetry && (
+            <div className="dock-item wide">
+              <TelemetryPanel />
+            </div>
+          )}
+          {panels.benchReport && (
+            <div className="dock-item wide">
+              <BenchPanel />
+            </div>
+          )}
+        </div>
+      )}
 
       <footer className="credits">
         {shown.map((s) => (

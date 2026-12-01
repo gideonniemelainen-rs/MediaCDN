@@ -36,8 +36,8 @@ export function createPreflight({ network, probe = tcpProbe, ports = LAB_PORTS, 
         checks.push({ id: 'helper', label: 'Network helper', state: 'ok', detail: 'running' })
         checks.push(
           helper.body.active
-            ? { id: 'shaping', label: 'Shaping is off', state: 'warn', detail: 'it is on now; a scenario takes over and Reset turns it off' }
-            : { id: 'shaping', label: 'Shaping is off', state: 'ok', detail: 'the network is as it is' },
+            ? { id: 'shaping', label: 'Shaping', state: 'warn', detail: 'on now; a scenario takes over and Reset turns it off' }
+            : { id: 'shaping', label: 'Shaping', state: 'ok', detail: 'off: the network is as it is' },
         )
       }
 

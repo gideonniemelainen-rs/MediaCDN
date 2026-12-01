@@ -1,0 +1,14 @@
+/* The panels below the players. Without any, the players fill the window; with some, the players keep a fixed height and the page
+   scrolls once, so no panel squeezes them and none has a scrollbar of its own. */
+.app.dock-open { height: auto; min-height: 100%; }
+.app.dock-open .grid { flex: none; height: 68vh; min-height: 380px; }
+.dock { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 8px; padding: 2px 6px 16px; align-items: start; }
+.dock-item { min-width: 0; }
+.dock-item.wide { grid-column: 1 / -1; }
+.dock .panel { max-height: none; overflow: visible; border-radius: 8px; padding: 8px 12px; }
+.dock .timeline { max-width: 1000px; }
+@media (max-width: 960px) { .dock { grid-template-columns: 1fr; } }
+
+/* Presenting: one column, the scenario and its caption first, the players kept large. */
+.present .dock { grid-template-columns: 1fr; }
+.app.present.dock-open .grid { height: 62vh; }
