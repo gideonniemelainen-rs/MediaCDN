@@ -54,10 +54,12 @@ export const SCENARIOS: readonly Scenario[] = [
     intro: 'Four players share one connection. Two adapt to it; two are forced to always play the sharpest picture. Then the connection gets much slower, and later recovers.',
     slots: [hls({ pinned: false }), dash({ pinned: false }), hls({ pinned: true }), dash({ pinned: true })],
     link: 'shared',
-    // The dip (2 Mbps for four players) is a starting point: the rehearsal decides whether it separates them clearly.
+    // The dip is sized from the ladder (bbb: 360p 0.93 Mbps, 720p 2.93 Mbps) and the four players sharing it: 6 Mbps is 1.5 each, enough
+    // for the 360p rung and not for 720p, so an adaptive player steps down and keeps playing and a pinned one cannot. (2 Mbps was 0.5 each,
+    // below the lowest rung: every player froze, the adaptive ones first, because the pinned ones had buffered ahead.)
     steps: [
       { atSec: 0, profile: 'broadband' },
-      { atSec: 20, conditions: { rttMs: 60, lossPct: 0, downKbps: 2_000, upKbps: 2_000, mtu: 1500 } },
+      { atSec: 20, conditions: { rttMs: 60, lossPct: 0, downKbps: 6_000, upKbps: 6_000, mtu: 1500 } },
       { atSec: 50, profile: 'broadband' },
     ],
     captions: [
@@ -99,10 +101,11 @@ export const SCENARIOS: readonly Scenario[] = [
       'The same video four ways on one shared connection. Two players fetch it in many small pieces and can switch picture quality between pieces (HLS and DASH). Two fetch one big file at one fixed quality (an MP4; the second copy has its table of contents at the end of the file instead of the start). Then the connection gets much slower, and later recovers.',
     slots: [hls(), dash(), hls({ format: 'mp4' }), hls({ format: 'mp4-moovlast' })].map((s) => ({ ...s, pinned: false })),
     link: 'shared',
-    // The dip is longer than the other scenarios' because a browser buffers a big file well ahead: the rehearsal decides how long it takes to be felt.
+    // Sized as in 'worse' (1.5 Mbps each: the 360p rung fits, the 720p file does not). The dip is longer because a browser buffers a big file
+    // well ahead: the rehearsal decides how long it takes to be felt.
     steps: [
       { atSec: 0, profile: 'broadband' },
-      { atSec: 20, conditions: { rttMs: 60, lossPct: 0, downKbps: 2_000, upKbps: 2_000, mtu: 1500 } },
+      { atSec: 20, conditions: { rttMs: 60, lossPct: 0, downKbps: 6_000, upKbps: 6_000, mtu: 1500 } },
       { atSec: 70, profile: 'broadband' },
     ],
     captions: [

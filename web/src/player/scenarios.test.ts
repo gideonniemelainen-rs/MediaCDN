@@ -53,6 +53,15 @@ describe('the scenarios together', () => {
     expect(s.link).toBe('own')
     expect(s.slots.map((q) => q.transport)).toEqual(['h1', 'h2', 'h3', null])
   })
+  it('the dip leaves each of the four sharing players enough for the lowest rung and not for the top one', () => {
+    // bbb's ladder: 360p at 0.93 Mbps, 720p at 2.93 Mbps. Below the first nobody can play; above the second nobody needs to adapt.
+    for (const id of ['worse', 'formats']) {
+      const dip = scenarioById(id)!.steps.find((st) => 'conditions' in st && st.conditions?.downKbps)!
+      const share = (dip as { conditions: { downKbps: number } }).conditions.downKbps / 4
+      expect(share, id).toBeGreaterThan(932 * 1.3)
+      expect(share, id).toBeLessThan(2932)
+    }
+  })
   it('no caption claims an outcome for a protocol or a player', () => {
     const text = SCENARIOS.flatMap((s) => s.captions.map((c) => c.text)).join(' ').toLowerCase()
     for (const claim of ['wins', 'faster than', 'better than', 'freezes', 'will freeze', 'is best']) expect(text).not.toContain(claim)
