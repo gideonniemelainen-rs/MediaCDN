@@ -1,27 +1,17 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
-import { AdOverlay } from './AdOverlay'
-import { fetchAd } from './ads'
-import { resolveStream } from './catalog'
-import { DELIVERIES, DELIVERY_LABEL, TRANSPORTS, type Delivery, type Transport, isEnabled, isIndexed, transportProblem } from './deliveries'
-import { findStream, loadIndex, pickForPreset, streamForDelivery, streamsFor } from './indexStore'
-import { playerSettings } from './settings/store'
-import { useSettings } from './settings/useSettings'
-import { useCatalogs } from './useCatalog'
-import { QuadrantPlayer } from './QuadrantPlayer'
-import { StatsOverlay } from './StatsOverlay'
-import { SLOT_COUNT, initialState, isMuted, isStreamMuted, pickAdSlot, reducer } from './state'
-import { readLaunch } from './launch'
+import { useEffect, useRef, useState } from 'react'
+import { DELIVERY_LABEL } from './deliveries'
+import { findStream, pickForPreset } from './indexStore'
 import { BenchPanel } from './BenchPanel'
 import { NetworkPanel } from './network/NetworkPanel'
 import { useAuth } from './auth/useAuth'
 import { TelemetryPanel } from './TelemetryPanel'
 import NavBar from './NavBar'
-import { type Layout } from './player/layouts'
-import { PlainStatsOverlay } from './player/PlainStats'
+import { PlayerGrid } from './player/PlayerGrid'
 import { PlayerToolbar } from './player/PlayerToolbar'
 import { Preflight } from './player/Preflight'
 import { ScenarioRunner } from './player/ScenarioRunner'
 import { ThrottleTimeline } from './player/ThrottleTimeline'
+import { usePlayerState } from './player/usePlayerState'
 import type { Titles } from './player/readiness'
 import './player/dock.css'
 import './player/present.css'
@@ -32,14 +22,7 @@ import { layoutFor, panelsFor, readView, withView, type Compare, type Mode, type
 import './index.css'
 
 export default function App() {
-  // /?delivery=local&stream=<id>-hls is how the upload page opens a published title here.
-  const [launch] = useState(() => readLaunch(window.location.search))
-  const [state, dispatch] = useReducer(reducer, launch, (l) => {
-    let s = initialState
-    if (l.delivery) s = reducer(s, { type: 'setDelivery', slot: 0, delivery: l.delivery })
-    if (l.stream) s = reducer(s, { type: 'setStream', slot: 0, streamId: l.stream })
-    return s
-  })
+  const { launch, state, dispatch, uncapped, setUncappedChoice, settings, player, adMessage, setAdMessage, triggerAd, applyLayout, changeDelivery, indexed, statusOf, reload } = usePlayerState()
   const auth = useAuth()
   const isAdmin = auth.status === 'signedIn' && auth.user.role === 'admin'
   // What the page is doing (watching, or comparing something) is in the address, so a trial run can be reopened as it was set up.
@@ -47,51 +30,9 @@ export default function App() {
   const panels = panelsFor(view, { isAdmin })
   // Panels below the players: with any, the page scrolls and the players keep a fixed height, instead of every panel squeezing them.
   const hasDock = panels.telemetry || panels.benchReport || panels.network || panels.scenario || panels.timeline || panels.preflight
-  // Unfocused quadrants are capped at 360p, which makes bitrate and segment times incomparable with the focused one.
-  // Until someone flips the switch it follows the settings' default, which can arrive after the first render.
-  const [uncappedChoice, setUncappedChoice] = useState<boolean | null>(null)
-  const settings = useSettings()
-  const player = playerSettings()
-  const uncapped = uncappedChoice ?? player.uncappedDefault
-  const [adMessage, setAdMessage] = useState<string | null>(null)
-  const { indexed, statusOf, reload } = useCatalogs(state.deliveries)
   // The scenarios play from the local origin, so that is the catalogue the readiness check asks about.
   const local = statusOf('local')
   const localTitles: Titles = local.state === 'ready' ? { state: 'ready', count: local.count } : local.state === 'error' ? { state: 'error', message: local.message } : { state: 'loading' }
-
-  // Handlers that wait for an index to load need the state as it is then, not when they started.
-  const latest = useRef(state)
-  useEffect(() => {
-    latest.current = state
-  })
-
-  // A preset entry the delivery doesn't offer (e.g. a title that isn't packaged yet) falls back to
-  // whichever VOD titles are available, so presets still fill the grid; 'live' stays empty if absent.
-  async function applyLayout(layout: Layout) {
-    const preset = layout.slots
-    if (layout.comparing) setUncappedChoice(true)
-    const deliveries = preset.map((p, slot) => p.delivery ?? latest.current.deliveries[slot])
-    // Titles are discovered from each delivery's index, so wait for the ones this layout needs.
-    await Promise.all(deliveries.map((d) => loadIndex(d)))
-    preset.forEach(({ entry, format, pinned }, slot) => {
-      const delivery = deliveries[slot]
-      const vod = streamsFor(delivery).filter((s) => s.kind === 'VOD')
-      const pick = pickForPreset(entry, delivery, format) ?? (entry === 'live' ? undefined : vod[slot % Math.max(1, vod.length)])
-      dispatch({ type: 'setDelivery', slot, delivery })
-      if (preset[slot].transport !== undefined) dispatch({ type: 'setTransport', slot, transport: preset[slot].transport ?? null })
-      dispatch({ type: 'setStream', slot, streamId: pick?.id ?? null })
-      if (pinned !== undefined) dispatch({ type: 'setPinned', slot, pinned })
-    })
-  }
-
-  // Switching a quadrant's source keeps its title where the new source has it, and otherwise
-  // moves to that title's equivalent there (the public MP4 becomes the HLS copy, say).
-  async function changeDelivery(slot: number, delivery: Delivery) {
-    dispatch({ type: 'setDelivery', slot, delivery })
-    await loadIndex(delivery)
-    const streamId = streamForDelivery(latest.current.slots[slot], delivery)
-    if (streamId !== latest.current.slots[slot]) dispatch({ type: 'setStream', slot, streamId })
-  }
 
   function changeView(next: PlayerView, { apply }: { apply: boolean }) {
     setView(next)
@@ -129,18 +70,6 @@ export default function App() {
   async function setUpScenario(scenario: Scenario) {
     await applyLayout({ id: scenario.id, label: scenario.title, slots: scenario.slots, comparing: true })
     telemetry.clear()
-  }
-
-  async function triggerAd() {
-    const slot = pickAdSlot(state)
-    if (slot === null || state.ad) return
-    setAdMessage(null)
-    try {
-      const ad = await fetchAd()
-      dispatch({ type: 'startAd', slot, clipUrl: ad.clipUrl, label: ad.label, attribution: ad.attribution })
-    } catch (e) {
-      setAdMessage(e instanceof Error ? e.message : String(e))
-    }
   }
 
   const shown = [...new Set(state.slots)].map(findStream).filter((s) => s !== undefined)
@@ -191,109 +120,17 @@ export default function App() {
         }
       />
 
-      <div className="grid">
-        {Array.from({ length: SLOT_COUNT }, (_, slot) => {
-          const stream = findStream(state.slots[slot])
-          const delivery = state.deliveries[slot]
-          const offered = streamsFor(delivery)
-          // Say why a quadrant is empty or unavailable when the cause is its source's index.
-          const index = isIndexed(delivery) ? statusOf(delivery) : null
-          const transport = state.transports[slot]
-          const disabled = !isEnabled(delivery)
-          const note =
-            (disabled ? 'Disabled in settings' : undefined) ??
-            transportProblem(delivery, transport) ??
-            (index?.state === 'error' ? index.message : index?.state === 'loading' ? 'Loading titles…' : undefined)
-          return (
-            <section
-              key={slot}
-              className={state.focused === slot ? 'quad focused' : 'quad'}
-              onClick={() => dispatch({ type: 'focus', slot })}
-            >
-              <div className="quad-pickers" onClick={(e) => e.stopPropagation()}>
-                <select
-                  aria-label={`Quadrant ${slot + 1} delivery`}
-                  value={delivery}
-                  onChange={(e) => void changeDelivery(slot, e.target.value as Delivery)}
-                >
-                  {/* A disabled delivery leaves the picker, except for the quadrant still on it, which keeps its choice visible. */}
-                  {DELIVERIES.filter((d) => isEnabled(d) || d === delivery).map((d) => (
-                    <option key={d} value={d}>
-                      {DELIVERY_LABEL[d]}
-                      {isEnabled(d) ? '' : ' (disabled)'}
-                    </option>
-                  ))}
-                </select>
-                {delivery === 'local' && (
-                  <select
-                    aria-label={`Quadrant ${slot + 1} transport`}
-                    value={transport ?? ''}
-                    onChange={(e) => dispatch({ type: 'setTransport', slot, transport: (e.target.value || null) as Transport | null })}
-                  >
-                    <option value="">default</option>
-                    {TRANSPORTS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {panels.pin && (
-                  <select
-                    aria-label={`Quadrant ${slot + 1} quality`}
-                    title="Adaptive steps down when the network gets worse; pinned always plays the best quality, whatever happens"
-                    value={state.pinned[slot] ? 'pinned' : 'adaptive'}
-                    onChange={(e) => dispatch({ type: 'setPinned', slot, pinned: e.target.value === 'pinned' })}
-                  >
-                    <option value="adaptive">adaptive</option>
-                    <option value="pinned">pinned (best)</option>
-                  </select>
-                )}
-                <select
-                  aria-label={`Quadrant ${slot + 1} stream`}
-                  value={state.slots[slot] ?? ''}
-                  onChange={(e) => dispatch({ type: 'setStream', slot, streamId: e.target.value || null })}
-                >
-                  <option value="">(empty)</option>
-                  {stream && !offered.some((s) => s.id === stream.id) && <option value={stream.id}>{stream.title} (not offered here)</option>}
-                  {offered.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} [{s.kind}]
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <QuadrantPlayer
-                slot={slot}
-                streamId={stream?.id}
-                resolved={stream && !transportProblem(delivery, transport) ? resolveStream(stream, delivery, transport) : undefined}
-                note={note}
-                delivery={delivery}
-                muted={isStreamMuted(state, slot)}
-                focused={state.focused === slot}
-                uncapped={uncapped}
-                pinned={state.pinned[slot]}
-                adActive={state.ad?.slot === slot}
-                onTakeAudio={() => dispatch({ type: 'focus', slot })}
-              />
-              {stream && view.stats === 'technical' && <StatsOverlay slot={slot} delivery={delivery} />}
-              {stream && view.stats === 'plain' && <PlainStatsOverlay slot={slot} />}
-              {state.ad?.slot === slot && (
-                <AdOverlay
-                  clipUrl={state.ad.clipUrl}
-                  label={state.ad.label}
-                  attribution={state.ad.attribution}
-                  muted={isMuted(state, slot)}
-                  onEnd={(error) => {
-                    if (error) setAdMessage(error)
-                    dispatch({ type: 'endAd' })
-                  }}
-                />
-              )}
-            </section>
-          )
-        })}
-      </div>
+      <PlayerGrid
+        state={state}
+        dispatch={dispatch}
+        uncapped={uncapped}
+        stats={view.stats}
+        pickers
+        pin={panels.pin}
+        changeDelivery={changeDelivery}
+        statusOf={statusOf}
+        onAdEnd={(error) => error && setAdMessage(error)}
+      />
 
       {hasDock && (
         <div className="dock">
