@@ -1,6 +1,6 @@
 import type { TitleIndex } from '@shared/title-layout.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CATALOG, resolveStream, streamsFromIndexes } from './catalog'
+import { CATALOG, formatOf, resolveStream, streamsFromIndexes } from './catalog'
 import { indexUrl } from './deliveries'
 import { clearIndexes, findStream, indexStatus, loadIndex, pickForPreset, setIndex, streamsFor } from './indexStore'
 
@@ -131,5 +131,27 @@ describe('loadIndex', () => {
     const fetchFn = ok(LOCAL_INDEX)
     await loadIndex('direct', false, fetchFn)
     expect(fetchFn).not.toHaveBeenCalled()
+  })
+})
+
+describe('single-file MP4 streams', () => {
+  const WITH_MP4: TitleIndex = { version: 1, titles: [{ id: 'bbb', protocols: ['hls', 'dash'], mp4: true }, { id: 'selftest', protocols: ['hls'] }] }
+  it('a title with both files gets a faststart stream and a moov-last stream, played as progressive MP4, after HLS and DASH', () => {
+    const streams = streamsFromIndexes(new Map([['local', WITH_MP4]]))
+    expect(streams.filter((s) => s.group === 'bbb').map((s) => s.id)).toEqual(['bbb-hls', 'bbb-dash', 'bbb-mp4', 'bbb-mp4-moovlast'])
+    expect(streams.find((s) => s.group === 'selftest' && s.id.includes('mp4'))).toBeUndefined()
+    const mp4 = streams.find((s) => s.id === 'bbb-mp4')!
+    expect(mp4.variants.local).toEqual({ protocol: 'progressive', location: '/bbb/progressive-faststart.mp4' })
+    expect(streams.find((s) => s.id === 'bbb-mp4-moovlast')!.variants.local!.location).toBe('/bbb/progressive-moovlast.mp4')
+    const r = resolveStream(mp4, 'local')!
+    expect(r.protocol).toBe('progressive')
+    expect(r.mimeType).toBe('video/mp4')
+  })
+  it('says each stream\'s format, and a preset can ask for one', () => {
+    setIndex('local', WITH_MP4)
+    expect(['bbb-hls', 'bbb-dash', 'bbb-mp4', 'bbb-mp4-moovlast'].map((id) => formatOf(findStream(id)!, 'local'))).toEqual(['hls', 'dash', 'mp4', 'mp4-moovlast'])
+    expect(pickForPreset('bbb', 'local', 'mp4-moovlast')?.id).toBe('bbb-mp4-moovlast')
+    expect(pickForPreset('bbb', 'local', 'mp4')?.id).toBe('bbb-mp4')
+    expect(pickForPreset('selftest', 'local', 'mp4')).toBeUndefined()
   })
 })

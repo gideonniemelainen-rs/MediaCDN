@@ -21,6 +21,12 @@ describe('scorecard', () => {
     expect(rows.map((r) => r.label)).toEqual(['bbb-hls · HTTP/2 · adaptive', 'bbb-dash · HTTP/2 · pinned'])
     expect(rows.map((r) => r.slot)).toEqual([0, 1])
   })
+  it('calls a single-file MP4 fixed quality, and says it kept its quality and froze', () => {
+    const mp4 = [...NET, ev(0, 'load-start', 500), ev(0, 'first-frame', 1_500), ev(0, 'variant-change', 1_500, { height: 720, fixed: true }), ev(0, 'buffering-start', 30_000), ev(0, 'buffering-end', 36_000)].map((e) => (e.slot === 0 ? { ...e, streamId: 'bbb-mp4' } : e))
+    const [row] = scorecard(mp4, 80_000)
+    expect(row.label).toBe('bbb-mp4 · fixed quality (one file)')
+    expect(row.sentences[0]).toContain('Kept the same quality (720p). Froze 1 time, 6.0 s in all.')
+  })
   it('says what the adaptive one did, with times', () => {
     expect(rows[0].sentences[0]).toBe('When the network got worse (rtt 20 ms, loss 0 %, down 1.5 Mbps, up unlimited, mtu 1500): Stepped down to 360p after 3.0 s. Never froze.')
     expect(rows[0].sentences[1]).toBe('When it recovered: Back to its best quality after 8.0 s. Never froze.')

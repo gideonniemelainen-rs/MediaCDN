@@ -59,7 +59,8 @@ export function buildTimeline(events: readonly TelemetryEvent[], now: number, { 
     }
     if (open !== null) stalls.push({ from: at(Math.max(open, t0)), to: at(now) })
     const pinned = events.findLast((e) => e.slot === slot && e.type === 'abr-cap')?.data.pinned === true
-    players.push({ slot, label: `${session[0].streamId}${pinned ? ' (pinned)' : ''}`, quality, stalls })
+    const fixed = session.some((e) => e.type === 'variant-change' && e.data.fixed === true)
+    players.push({ slot, label: `${session[0].streamId}${fixed ? ' (fixed quality)' : pinned ? ' (pinned)' : ''}`, quality, stalls })
   }
   const maxHeight = Math.max(360, ...players.flatMap((p) => p.quality.map((q) => q.height)))
   return { spanSec, net, maxKbps: finite.length ? Math.max(...finite) : 0, players, maxHeight }

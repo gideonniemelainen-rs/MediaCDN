@@ -304,7 +304,7 @@ export default function App() {
           )}
           {panels.scenario && (
             <div className="dock-item">
-              <ScenarioRunner onSetup={setUpScenario} />
+              <ScenarioRunner compare={view.compare} onSetup={setUpScenario} />
             </div>
           )}
           {panels.network && (

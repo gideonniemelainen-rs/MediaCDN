@@ -1,8 +1,12 @@
-import { titleLocation, liveLocation, type TitleIndex } from '@shared/title-layout.ts'
+import { MP4_FASTSTART, MP4_MOOVLAST, mp4Location, titleLocation, liveLocation, type TitleIndex } from '@shared/title-layout.ts'
 import { type Delivery, type Transport, deliveryBase, indexPrefix, isEnabled, transportBase } from './deliveries'
 
 export type StreamKind = 'VOD' | 'LIVE'
 export type Protocol = 'progressive' | 'hls' | 'dash'
+
+/** What a stream is as a file format: the segmented ones adapt, the single files play one quality. */
+export type Format = 'hls' | 'dash' | 'mp4' | 'mp4-moovlast'
+export const FORMAT_LABEL: Record<Format, string> = { hls: 'HLS', dash: 'DASH', mp4: 'MP4 (faststart)', 'mp4-moovlast': 'MP4 (moov last)' }
 
 export interface Variant {
   protocol: Protocol
@@ -27,6 +31,13 @@ export interface Resolved {
   protocol: Protocol
   /** Shaka needs a mime type to play a progressive file. */
   mimeType?: string
+}
+
+/** The format of a stream under a delivery, or undefined when it is not offered there. */
+export function formatOf(stream: Stream, delivery: Delivery): Format | undefined {
+  const p = stream.variants[delivery]?.protocol
+  if (!p) return undefined
+  return p === 'progressive' ? (stream.id.endsWith('-mp4-moovlast') ? 'mp4-moovlast' : 'mp4') : p
 }
 
 const BLENDER_WEB = 'https://video.blender.org/download/web-videos/'
@@ -192,6 +203,11 @@ export function streamsFromIndexes(indexes: ReadonlyMap<Delivery, TitleIndex>): 
           location: titleLocation(prefix, t.id, 'dash'),
         })
       }
+      if (t.mp4) {
+        // Two files of the same bytes: only where the moov box is differs, so playback under a slow link starts at different times.
+        upsert(`${t.id}-mp4`, () => ({ ...meta, id: `${t.id}-mp4`, title: `${name} (MP4, faststart)`, kind: 'VOD', variants: {} }), delivery, { protocol: 'progressive', location: mp4Location(prefix, t.id, MP4_FASTSTART) })
+        upsert(`${t.id}-mp4-moovlast`, () => ({ ...meta, id: `${t.id}-mp4-moovlast`, title: `${name} (MP4, moov last)`, kind: 'VOD', variants: {} }), delivery, { protocol: 'progressive', location: mp4Location(prefix, t.id, MP4_MOOVLAST) })
+      }
       if (t.live && delivery === 'local') {
         // only our local origin can simulate live; the flag is ignored elsewhere
         upsert(`live-${t.id}`, () => ({ ...meta, id: `live-${t.id}`, title: `${name} (simulated live, HLS)`, kind: 'LIVE', variants: {} }), delivery, {
@@ -201,8 +217,8 @@ export function streamsFromIndexes(indexes: ReadonlyMap<Delivery, TitleIndex>): 
       }
     }
   }
-  // By title, then HLS, DASH, live: presets take the first match, and HLS is the default.
-  const rank = (s: Stream) => (s.kind === 'LIVE' ? 2 : s.id.endsWith('-hls') ? 0 : 1)
+  // By title, then HLS, DASH, MP4, MP4 moov last, live: presets take the first match, and HLS is the default.
+  const rank = (s: Stream) => (s.kind === 'LIVE' ? 4 : s.id.endsWith('-hls') ? 0 : s.id.endsWith('-dash') ? 1 : s.id.endsWith('-mp4') ? 2 : 3)
   return [...byId.values()].sort((a, b) => a.group.localeCompare(b.group) || rank(a) - rank(b))
 }
 

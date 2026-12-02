@@ -106,3 +106,10 @@ test('server guards: host, origin and stored extension', () => {
   assert.equal(safeExt('weird.ext/../../x'), '')
   assert.equal(safeExt('noext'), '')
 })
+
+test('a title with the MP4s is checked for the moov of each; one without them is not asked', () => {
+  assert.equal(verifyPackage(good()).checks.some((c) => /MP4/.test(c.name)), false)
+  const ok = verifyPackage({ ...good(), mp4: { 'progressive-faststart.mp4': 'first', 'progressive-moovlast.mp4': 'last' } })
+  assert.equal(ok.ok, true)
+  assert.deepEqual(failing(verifyPackage({ ...good(), mp4: { 'progressive-faststart.mp4': 'last', 'progressive-moovlast.mp4': 'last' } })), ['MP4 faststart has moov first'])
+})

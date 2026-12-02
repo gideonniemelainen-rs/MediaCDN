@@ -43,7 +43,9 @@ export function scorecard(events: readonly TelemetryEvent[], now: number, slots 
     if (!own.length) continue
     const summary = summarize(events, slot, now)
     const pinned = events.findLast((e) => e.slot === slot && e.type === 'abr-cap')?.data.pinned === true
-    const label = [own[0].streamId, summary?.transport ? PROTOCOL[summary.transport] : null, pinned ? 'pinned' : 'adaptive'].filter(Boolean).join(' · ')
+    // A single-file MP4 has one quality whatever the settings say; its player reports that (media-element.ts).
+    const fixed = own.some((e) => e.type === 'variant-change' && e.data.fixed === true)
+    const label = [own[0].streamId, summary?.transport ? PROTOCOL[summary.transport] : null, fixed ? 'fixed quality (one file)' : pinned ? 'pinned' : 'adaptive'].filter(Boolean).join(' · ')
     rows.push({ slot, label, sentences: reactions(events, slot, now).flatMap(sentencesFor) })
   }
   return rows

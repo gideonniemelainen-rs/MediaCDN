@@ -2,7 +2,8 @@
 // stage and the "package a title" workflow both do, so "verified" means the same in both.
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DASH_MANIFEST, HLS_MASTER, mediaPlaylistRep } from '../../shared/src/title-layout.ts'
+import { DASH_MANIFEST, HLS_MASTER, MP4_FILES, mediaPlaylistRep } from '../../shared/src/title-layout.ts'
+import { moovPosition, topLevelBoxes } from './mp4.mjs'
 import { verifyPackage } from './package.mjs'
 
 export async function verifyTitleDir(dir, id) {
@@ -11,5 +12,7 @@ export async function verifyTitleDir(dir, id) {
   const playlists = {}
   for (const f of files.filter((n) => mediaPlaylistRep(n) !== null)) playlists[f] = await readFile(join(dir, f), 'utf8')
   const mpd = await readFile(join(dir, DASH_MANIFEST), 'utf8').catch(() => undefined)
-  return verifyPackage({ id, files, master, playlists, mpd })
+  const present = MP4_FILES.filter((f) => files.includes(f))
+  const mp4 = present.length ? Object.fromEntries(await Promise.all(MP4_FILES.map(async (f) => [f, present.includes(f) ? moovPosition(await topLevelBoxes(join(dir, f))) : null]))) : undefined
+  return verifyPackage({ id, files, master, playlists, mpd, mp4 })
 }

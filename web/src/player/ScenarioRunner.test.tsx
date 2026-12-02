@@ -5,13 +5,14 @@ import { ScenarioView, whyNot, type Phase } from './ScenarioRunner'
 
 const draw = (phase: Phase, over: { id?: string; message?: string | null; rows?: { slot: number; label: string; sentences: string[] }[] } = {}) =>
   renderToStaticMarkup(
-    <ScenarioView scenario={scenarioById(over.id ?? 'worse')!} phase={phase} rows={over.rows ?? []} message={over.message ?? null} onSelect={() => {}} onStart={() => {}} onReset={() => {}} />,
+    <ScenarioView scenarios={SCENARIOS.filter((s) => s.compare === (scenarioById(over.id ?? 'worse')!.compare))} scenario={scenarioById(over.id ?? 'worse')!} phase={phase} rows={over.rows ?? []} message={over.message ?? null} onSelect={() => {}} onStart={() => {}} onReset={() => {}} />,
   )
 
 describe('ScenarioView', () => {
   it('idle: offers every scenario, explains the chosen one, and can start but not reset', () => {
     const html = draw({ kind: 'idle' })
-    for (const s of SCENARIOS) expect(html).toContain(s.title)
+    for (const s of SCENARIOS.filter((q) => q.compare === 'network')) expect(html).toContain(s.title)
+    expect(html).not.toContain(scenarioById('formats')!.title)
     expect(html).toContain('Two adapt to it; two are forced')
     expect(html).toMatch(/<button type="button">Start<\/button>/)
     expect(html).toMatch(/<button type="button" disabled="">Reset<\/button>/)

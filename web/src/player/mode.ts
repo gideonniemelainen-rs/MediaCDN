@@ -12,11 +12,12 @@ export interface CompareInfo {
   hint: string
   adminOnly: boolean
 }
-export type Compare = 'transports' | 'deliveries' | 'network'
+export type Compare = 'transports' | 'deliveries' | 'formats' | 'network'
 
 export const COMPARES: readonly CompareInfo[] = [
   { id: 'transports', label: 'Transports', hint: 'The same video over HTTP/1.1, HTTP/2 and HTTP/3', adminOnly: false },
   { id: 'deliveries', label: 'Deliveries', hint: 'The same video from the local server, S3 and the CDN', adminOnly: false },
+  { id: 'formats', label: 'Formats', hint: 'Many small pieces (HLS, DASH) against one big file (MP4), as the connection gets worse', adminOnly: true },
   { id: 'network', label: 'Network conditions', hint: 'What a slow or lossy connection does to playback, live', adminOnly: true },
 ]
 
@@ -58,10 +59,12 @@ export interface Panels {
 export function panelsFor(view: PlayerView, { isAdmin }: { isAdmin: boolean }): Panels {
   const none = { telemetry: false, benchReport: false, network: false, ads: false, pin: false, scenario: false, timeline: false, preflight: false }
   if (view.mode === 'playback') return { ...none, ads: !view.present }
-  const network = view.compare === 'network' && isAdmin
+  // Formats is compared under a throttled network, so it has the same controls as Network conditions.
+  const shaped = view.compare === 'network' || view.compare === 'formats'
+  const network = shaped && isAdmin
   // Presenting keeps what the room watches (the scenario with its captions, the strip) and drops the instruments.
   if (view.present) return { ...none, scenario: network, timeline: network }
-  return { telemetry: true, benchReport: view.compare !== 'network', network, ads: false, pin: true, scenario: network, timeline: network, preflight: network }
+  return { telemetry: true, benchReport: !shaped, network, ads: false, pin: true, scenario: network, timeline: network, preflight: network }
 }
 
 /** The layout a comparison sets up. */

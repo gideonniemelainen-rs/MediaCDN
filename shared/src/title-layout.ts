@@ -13,6 +13,15 @@ export const HLS_MASTER = 'master.m3u8'
 export const DASH_MANIFEST = 'manifest.mpd'
 export const INDEX_FILE = 'index.json'
 
+/**
+ * The single-file MP4s of a title, remuxed from one packaged rung (scripts/package-mp4.mjs): the same bytes twice, so the only
+ * difference is where the `moov` box (the table of contents a player needs before it can start) is. Faststart has it first;
+ * the control has it last, so a player must reach the end of the file before it can begin.
+ */
+export const MP4_FASTSTART = 'progressive-faststart.mp4'
+export const MP4_MOOVLAST = 'progressive-moovlast.mp4'
+export const MP4_FILES = [MP4_FASTSTART, MP4_MOOVLAST] as const
+
 /** The manifest a title offers for each protocol. */
 export const MANIFEST: Record<Protocol, string> = { hls: HLS_MASTER, dash: DASH_MANIFEST }
 
@@ -43,6 +52,7 @@ export function isTitleFile(name: string): boolean {
   return (
     name === HLS_MASTER ||
     name === DASH_MANIFEST ||
+    (MP4_FILES as readonly string[]).includes(name) ||
     MEDIA_PLAYLIST.test(name) ||
     /^init-\d+\.m4s$/.test(name) ||
     /^chunk-\d+-\d{5,}\.m4s$/.test(name)
@@ -84,6 +94,9 @@ export const isSafeId = (id: string): boolean => SAFE_ID.test(id)
 /** Where a title's manifest is, under a delivery's path prefix (`''` for the origin's own root). */
 export const titleLocation = (prefix: string, id: string, protocol: Protocol): string => `${prefix}/${id}/${MANIFEST[protocol]}`
 
+/** Where a title's single-file MP4 is, under a delivery's path prefix. */
+export const mp4Location = (prefix: string, id: string, file: (typeof MP4_FILES)[number]): string => `${prefix}/${id}/${file}`
+
 /** Where the origin serves a title as simulated live (HLS only). */
 export const liveLocation = (id: string): string => `/live/${id}/${HLS_MASTER}`
 
@@ -104,6 +117,8 @@ export interface IndexTitle {
   protocols: Protocol[]
   /** The origin can also serve this title as simulated live (local only). */
   live?: boolean
+  /** Both single-file MP4s (faststart and moov-last) are there. */
+  mp4?: boolean
 }
 export interface TitleIndex {
   version: 1
@@ -126,7 +141,7 @@ export function buildIndex(
     const names = new Set(files)
     const protocols = (Object.keys(MANIFEST) as Protocol[]).filter((p) => names.has(MANIFEST[p]))
     if (!protocols.length) continue
-    titles.push({ id: slug, protocols, ...(live && protocols.includes('hls') ? { live: true } : {}) })
+    titles.push({ id: slug, protocols, ...(live && protocols.includes('hls') ? { live: true } : {}), ...(MP4_FILES.every((f) => names.has(f)) ? { mp4: true } : {}) })
   }
   titles.sort((a, b) => a.id.localeCompare(b.id))
   return { version: 1, generatedAt: now.toISOString(), titles }
@@ -140,7 +155,7 @@ export function parseIndex(json: unknown): TitleIndex {
   for (const t of j.titles as Partial<IndexTitle>[]) {
     if (typeof t?.id !== 'string' || !isSafeId(t.id) || !Array.isArray(t.protocols)) continue
     const protocols = t.protocols.filter((p): p is Protocol => p === 'hls' || p === 'dash')
-    if (protocols.length) titles.push({ id: t.id, protocols, ...(t.live ? { live: true } : {}) })
+    if (protocols.length) titles.push({ id: t.id, protocols, ...(t.live ? { live: true } : {}), ...(t.mp4 ? { mp4: true } : {}) })
   }
   return { version: 1, ...(typeof j.generatedAt === 'string' ? { generatedAt: j.generatedAt } : {}), titles }
 }

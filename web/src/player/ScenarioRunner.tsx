@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { applyNetwork, cancelSchedule, fetchNetwork, startSchedule, turnNetworkOff, type NetworkState } from '../network/api'
 import { networkRecorder } from '../network/live'
 import { telemetry } from '../telemetry/store'
-import { SCENARIOS, captionAt, scenarioById, type Scenario } from './scenarios'
+import type { Compare } from './mode'
+import { captionAt, scenariosFor, type Scenario } from './scenarios'
 import { Scorecard } from './ScoreView'
 import { scorecard, type ScoreRow } from './scorecard'
 import './scenario.css'
@@ -22,7 +23,7 @@ export function whyNot(state: Exclude<NetworkState, { kind: 'ready' }>): string 
 }
 
 /** What the runner draws; the container below owns the timers and the calls. */
-export function ScenarioView({ scenario, phase, rows, message, onSelect, onStart, onReset }: {
+export function ScenarioView({ scenarios, scenario, phase, rows, message, onSelect, onStart, onReset }: {
   scenario: Scenario
   phase: Phase
   rows: ScoreRow[]
@@ -38,7 +39,7 @@ export function ScenarioView({ scenario, phase, rows, message, onSelect, onStart
       <div className="scenario-bar">
         <strong>Scenario</strong>
         <select aria-label="Scenario" value={scenario.id} disabled={phase.kind === 'starting' || running} onChange={(e) => onSelect(e.target.value)}>
-          {SCENARIOS.map((s) => (
+          {scenarios.map((s) => (
             <option key={s.id} value={s.id}>
               {s.title}
             </option>
@@ -86,13 +87,15 @@ export function ScenarioView({ scenario, phase, rows, message, onSelect, onStart
  * Runs a scenario: sets the quadrants up (`onSetup`), starts the helper's schedule, and counts the time. The helper keeps the
  * schedule's time, so a slow page cannot make a change late; this only watches, and records each change into the telemetry.
  */
-export function ScenarioRunner({ onSetup }: { onSetup: (scenario: Scenario) => Promise<void> }) {
-  const [id, setId] = useState<string>(SCENARIOS[0].id)
+export function ScenarioRunner({ compare, onSetup }: { compare: Compare; onSetup: (scenario: Scenario) => Promise<void> }) {
+  const scenarios = scenariosFor(compare)
+  const [id, setId] = useState<string>(scenarios[0].id)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [rows, setRows] = useState<ScoreRow[]>([])
   const [message, setMessage] = useState<string | null>(null)
   const startedAt = useRef(0)
-  const scenario = scenarioById(id) ?? SCENARIOS[0]
+  // Changing the comparison changes the list; a choice that is not in the new one falls back to its first.
+  const scenario = scenarios.find((s) => s.id === id) ?? scenarios[0]
   const running = phase.kind === 'running'
 
   useEffect(() => {
@@ -133,5 +136,5 @@ export function ScenarioRunner({ onSetup }: { onSetup: (scenario: Scenario) => P
     setPhase({ kind: 'idle' })
   }
 
-  return <ScenarioView scenario={scenario} phase={phase} rows={rows} message={message} onSelect={setId} onStart={() => void start()} onReset={() => void reset()} />
+  return <ScenarioView scenarios={scenarios} scenario={scenario} phase={phase} rows={rows} message={message} onSelect={setId} onStart={() => void start()} onReset={() => void reset()} />
 }

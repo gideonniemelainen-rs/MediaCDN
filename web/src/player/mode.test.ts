@@ -14,6 +14,11 @@ describe('panels', () => {
       expect(panelsFor({ ...DEFAULT_VIEW, mode: 'benchmark', compare }, admin)).toEqual({ telemetry: true, benchReport: true, network: false, ads: false, pin: true, scenario: false, timeline: false, preflight: false })
     }
   })
+  it('formats are compared under a throttled network, so they have the same controls as network conditions', () => {
+    const v = { ...DEFAULT_VIEW, mode: 'benchmark' as const, compare: 'formats' as const }
+    expect(panelsFor(v, admin)).toEqual({ telemetry: true, benchReport: false, network: true, ads: false, pin: true, scenario: true, timeline: true, preflight: true })
+    expect(panelsFor(v, user).network).toBe(false)
+  })
   it('network conditions show the network controls to an admin only', () => {
     const v = { ...DEFAULT_VIEW, mode: 'benchmark' as const, compare: 'network' as const }
     expect(panelsFor(v, admin)).toEqual({ telemetry: true, benchReport: false, network: true, ads: false, pin: true, scenario: true, timeline: true, preflight: true })
@@ -44,8 +49,8 @@ describe('presenting', () => {
 })
 
 describe('comparisons', () => {
-  it('network conditions are offered to admins only', () => {
-    expect(availableCompares(admin).map((c) => c.id)).toEqual(['transports', 'deliveries', 'network'])
+  it('formats and network conditions are offered to admins only', () => {
+    expect(availableCompares(admin).map((c) => c.id)).toEqual(['transports', 'deliveries', 'formats', 'network'])
     expect(availableCompares(user).map((c) => c.id)).toEqual(['transports', 'deliveries'])
   })
   it('every comparison has a one-line hint and a layout of four quadrants that lifts the cap', () => {

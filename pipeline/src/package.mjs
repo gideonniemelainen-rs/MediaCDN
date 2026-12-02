@@ -1,5 +1,6 @@
 // Pure helpers for the package, verify and publish stages. These use the Title layout module the origin and the
 // player use (shared/src/title-layout.ts), so "verified" means "the origin and player can use it".
+import { mp4Checks } from './mp4.mjs'
 import { DASH_MANIFEST, HLS_MASTER, buildIndex, parseMediaPlaylist } from '../../shared/src/title-layout.ts'
 
 const MAX_SEGMENT_SECONDS = 6
@@ -23,7 +24,7 @@ export function chooseOutputId(slug, sha, existing) {
 const attr = (line, name) => new RegExp(`${name}=("([^"]*)"|[^,]*)`).exec(line)?.[2] ?? new RegExp(`${name}=([^,]*)`).exec(line)?.[1]
 
 /** Structural checks of a packaged title: `files` are the names in its directory, `playlists` maps name to text. */
-export function verifyPackage({ id, files, master, playlists, mpd }) {
+export function verifyPackage({ id, files, master, playlists, mpd, mp4 }) {
   const names = new Set(files)
   const lines = master.split(/\r?\n/)
   const variants = lines.filter((l) => l.startsWith('#EXT-X-STREAM-INF:'))
@@ -65,6 +66,9 @@ export function verifyPackage({ id, files, master, playlists, mpd }) {
 
   const listed = buildIndex([{ slug: id, files }]).titles[0]
   check('Listed by the origin index', !!listed && listed.protocols.includes('hls') && listed.protocols.includes('dash'), listed ? listed.protocols.join(' + ') : 'not listed')
+
+  // The single-file MP4s are optional; a title that has them must have them right (`mp4` maps each name to the moov position).
+  if (mp4) for (const c of mp4Checks(mp4)) check(c.name, c.ok, c.detail)
 
   return { ok: checks.every((c) => c.ok), checks, renditions }
 }

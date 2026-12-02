@@ -178,3 +178,12 @@ Reuse: `tools/chrome-lab.sh` flags; `pickTiming` and the shared `PerformanceObse
 - **Run time**: formats × transports × profiles × repeats × duration adds up fast (4 × 3 × 3 × 5 × 30 s is about 90 minutes of playback). The runner must show progress, be resumable, and let a spec be trimmed.
 - pf already in use on this Mac is still untested (noted in `shape.sh`); dummynet bandwidth with loss and the MTU need a control run before numbers are trusted, as with last week's unshaped control.
 - Packet shaping covers the lab only; for S3 and the CDN only the browser layer applies, and it cannot answer transport questions.
+
+
+## Built 2026-12-02: MP4 and the formats comparison
+
+- `scripts/package-mp4.mjs <slug>` (library `pipeline/src/mp4.mjs`) remuxes a packaged title's 720p rung into `progressive-faststart.mp4` and `progressive-moovlast.mp4`; each is written beside its name and renamed in only once its `moov` box is checked to be first/last. `verifyPackage` checks the same when a title has the files. Names and the index flag (`mp4: true`, only when both files exist) are in `shared/src/title-layout.ts`. Run it by hand per title; it is not part of the upload pipeline, because the files are large.
+- Catalog: a title with the files gets `<id>-mp4` and `<id>-mp4-moovlast` streams (`formatOf`, `Format`); presets and layouts can ask for a format.
+- A single-file MP4 is played in Shaka's `src=` mode, so `telemetry/media-element.ts` records its quality (marked `fixed`) and stalls from the video element. The scorecard and the strip say "fixed quality" for it.
+- Benchmark -> **Formats** (admin) lays out HLS, DASH, MP4 faststart and MP4 moov-last and offers the scenario "Many pieces or one big file" (shared link, 2 Mbps dip from 20 s to 70 s, 100 s). Its captions claim no outcome; whether and when the MP4 pair stalls (a browser buffers a big file well ahead) and whether moov-last starts later than faststart under this link are for the rehearsal to show.
+- Not verified in a browser: the app was running an origin that predates the change (restart `scripts/dev.sh` to pick it up); the origin built from the current code listed the files and served ranges.

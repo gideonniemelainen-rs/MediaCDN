@@ -60,7 +60,7 @@ export function QuadrantPlayer({ slot, streamId, resolved, note, delivery, muted
       .then(() => (cancelled ? undefined : player.attach(video)))
       .then(() => {
         if (cancelled) return
-        detach = attachTelemetry(player, video, ctx)
+        detach = attachTelemetry(player, video, ctx, { progressive: mimeType !== undefined })
         recordLoadStart(ctx, url)
         return player.load(url, null, mimeType).then(() => applyPin(player, pinnedRef.current))
       })

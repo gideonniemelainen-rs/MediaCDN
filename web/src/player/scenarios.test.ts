@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expandSchedule, isUnshaped, scheduleLengthSec, validateSchedule } from '@shared/net-profiles.ts'
-import { SCENARIOS, captionAt, scenarioById } from './scenarios'
+import { SCENARIOS, captionAt, scenarioById, scenariosFor } from './scenarios'
 
 describe.each(SCENARIOS)('scenario $id', (s) => {
   it('has a title, an intro and four quadrants', () => {
@@ -39,6 +39,14 @@ describe('the scenarios together', () => {
     const slots = scenarioById('worse')!.slots
     expect(slots.filter((q) => q.pinned).map((q) => q.format).sort()).toEqual(['dash', 'hls'])
     expect(slots.filter((q) => q.pinned === false).map((q) => q.format).sort()).toEqual(['dash', 'hls'])
+  })
+  it('the formats scenario plays one title in all four formats on one shared link', () => {
+    const s = scenarioById('formats')!
+    expect(s.compare).toBe('formats')
+    expect(s.slots.map((q) => q.format)).toEqual(['hls', 'dash', 'mp4', 'mp4-moovlast'])
+    expect(s.link).toBe('shared')
+    expect(scenariosFor('formats').map((x) => x.id)).toEqual(['formats'])
+    expect(scenariosFor('network').map((x) => x.id)).toEqual(['baseline', 'worse', 'loss'])
   })
   it('the loss scenario gives each lab port a link of its own and a plain reference quadrant', () => {
     const s = scenarioById('loss')!

@@ -1,5 +1,6 @@
 import shaka from 'shaka-player'
 import type { Delivery } from '../deliveries'
+import { attachMediaElementTelemetry } from './media-element'
 import { telemetry } from './store'
 import { pickTiming, type TimingEntry } from './transport'
 
@@ -40,8 +41,11 @@ function resolveTransport(data: Record<string, unknown>, uri: string, at: number
   if (attempt + 1 < TIMING_RETRY_MS.length) setTimeout(() => resolveTransport(data, uri, at, attempt + 1), TIMING_RETRY_MS[attempt + 1])
 }
 
-/** Feeds one quadrant's Shaka player and video element into the telemetry store. Returns a detach function. */
-export function attachTelemetry(player: shaka.Player, video: HTMLVideoElement, ctx: Ctx): () => void {
+/**
+ * Feeds one quadrant's Shaka player and video element into the telemetry store. Returns a detach function. A progressive (single-file
+ * MP4) stream is played in Shaka's `src=` mode, which reports no buffering, variant or request of its own: those are read from the element.
+ */
+export function attachTelemetry(player: shaka.Player, video: HTMLVideoElement, ctx: Ctx, { progressive = false } = {}): () => void {
   const rec = (type: Parameters<typeof telemetry.record>[0]['type'], data: Record<string, unknown> = {}) =>
     telemetry.record({ ...ctx, type, data })
 
@@ -62,9 +66,12 @@ export function attachTelemetry(player: shaka.Player, video: HTMLVideoElement, c
     const d = (e as unknown as { detail: shaka.util.Error }).detail
     rec('error', { code: d.code, category: d.category, severity: d.severity, data: d.data?.map(String) })
   }
-  player.addEventListener('buffering', onBuffering)
-  player.addEventListener('variantchanged', onVariant)
-  player.addEventListener('adaptation', onVariant)
+  const detachElement = progressive ? attachMediaElementTelemetry(video, rec) : () => {}
+  if (!progressive) {
+    player.addEventListener('buffering', onBuffering)
+    player.addEventListener('variantchanged', onVariant)
+    player.addEventListener('adaptation', onVariant)
+  }
   player.addEventListener('error', onError)
 
   observeTimings()
@@ -110,6 +117,7 @@ export function attachTelemetry(player: shaka.Player, video: HTMLVideoElement, c
   return () => {
     clearInterval(timer)
     video.removeEventListener('playing', onPlaying)
+    detachElement()
     player.removeEventListener('buffering', onBuffering)
     player.removeEventListener('variantchanged', onVariant)
     player.removeEventListener('adaptation', onVariant)

@@ -7,6 +7,7 @@
 //     what a protocol does under loss is written here only after a rehearsal has shown it.
 import type { LinkMode, ScheduleStep } from '@shared/net-profiles.ts'
 import type { LayoutSlot } from './layouts'
+import type { Compare } from './mode'
 
 export interface Caption {
   atSec: number
@@ -14,7 +15,9 @@ export interface Caption {
 }
 
 export interface Scenario {
-  id: 'baseline' | 'worse' | 'loss'
+  id: 'baseline' | 'worse' | 'loss' | 'formats'
+  /** The Benchmark comparison this scenario belongs to. */
+  compare: Compare
   title: string
   /** For the audience, before it starts: what is about to be shown and what to watch. */
   intro: string
@@ -32,6 +35,7 @@ const dash = (over: Partial<LayoutSlot> = {}): LayoutSlot => hls({ format: 'dash
 export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'baseline',
+    compare: 'network',
     title: 'A healthy connection',
     intro: 'Four players start the same video over a good connection. This is what normal looks like, to compare the next scenarios with.',
     slots: [hls(), dash(), hls(), dash()].map((s) => ({ ...s, pinned: false })),
@@ -45,6 +49,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'worse',
+    compare: 'network',
     title: 'Your network gets worse',
     intro: 'Four players share one connection. Two adapt to it; two are forced to always play the sharpest picture. Then the connection gets much slower, and later recovers.',
     slots: [hls({ pinned: false }), dash({ pinned: false }), hls({ pinned: true }), dash({ pinned: true })],
@@ -64,6 +69,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: 'loss',
+    compare: 'network',
     title: 'Packet loss and the connection type',
     intro: 'The same video over three connection types, each on a link of its own, with a plain unshaped connection for reference. Then the network starts losing data.',
     slots: [
@@ -85,7 +91,31 @@ export const SCENARIOS: readonly Scenario[] = [
     ],
     durationSec: 80,
   },
+  {
+    id: 'formats',
+    compare: 'formats',
+    title: 'Many pieces or one big file',
+    intro:
+      'The same video four ways on one shared connection. Two players fetch it in many small pieces and can switch picture quality between pieces (HLS and DASH). Two fetch one big file at one fixed quality (an MP4; the second copy has its table of contents at the end of the file instead of the start). Then the connection gets much slower, and later recovers.',
+    slots: [hls(), dash(), hls({ format: 'mp4' }), hls({ format: 'mp4-moovlast' })].map((s) => ({ ...s, pinned: false })),
+    link: 'shared',
+    // The dip is longer than the other scenarios' because a browser buffers a big file well ahead: the rehearsal decides how long it takes to be felt.
+    steps: [
+      { atSec: 0, profile: 'broadband' },
+      { atSec: 20, conditions: { rttMs: 60, lossPct: 0, downKbps: 2_000, upKbps: 2_000, mtu: 1500 } },
+      { atSec: 70, profile: 'broadband' },
+    ],
+    captions: [
+      { atSec: 0, text: 'Top two: the video in many small pieces, a player can change picture quality between them. Bottom two: one big file at one fixed quality.' },
+      { atSec: 20, text: 'The connection just got much slower. A fixed-quality file cannot get any lighter. Watch what each player does about it.' },
+      { atSec: 70, text: 'The connection recovers. Does everyone get back to where they were?' },
+    ],
+    durationSec: 100,
+  },
 ]
+
+/** The scenarios of one comparison, in order. */
+export const scenariosFor = (compare: Compare): Scenario[] => SCENARIOS.filter((s) => s.compare === compare)
 
 export const scenarioById = (id: string): Scenario | undefined => SCENARIOS.find((s) => s.id === id)
 

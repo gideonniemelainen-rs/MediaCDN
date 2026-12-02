@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  DASH_MANIFEST, HLS_MASTER, TEMPLATES, buildIndex, chunk, expandTemplate, indexLocation, initSegment, isSafeId, isTitleFile,
+  DASH_MANIFEST, HLS_MASTER, MP4_FASTSTART, MP4_MOOVLAST, TEMPLATES, buildIndex, chunk, expandTemplate, indexLocation, initSegment, isSafeId, isTitleFile,
   liveLocation, liveSegment, mediaPlaylist, mediaPlaylistRep, parseIndex, parseLivePath, parseLiveSegment, parseMediaPlaylist, titleLocation,
 } from './title-layout.ts'
 
@@ -149,4 +149,16 @@ test('parseMediaPlaylist reads the init segment, durations and URIs', () => {
 test('parseMediaPlaylist has no init when the playlist has none, and refuses a playlist without segments', () => {
   assert.equal(parseMediaPlaylist('#EXTM3U\n#EXTINF:2,\na.m4s\n').init, null)
   assert.throws(() => parseMediaPlaylist('#EXTM3U\n#EXT-X-ENDLIST\n'), /no segments/)
+})
+
+test('the single-file MP4s are title files, and a title is marked mp4 only when it has both', () => {
+  assert.equal(isTitleFile(MP4_FASTSTART), true)
+  assert.equal(isTitleFile(MP4_MOOVLAST), true)
+  assert.equal(isTitleFile('progressive.mp4'), false)
+  const idx = buildIndex([
+    { slug: 'both', files: [HLS_MASTER, MP4_FASTSTART, MP4_MOOVLAST] },
+    { slug: 'half', files: [HLS_MASTER, MP4_FASTSTART] },
+  ], { now: NOW })
+  assert.deepEqual(idx.titles, [{ id: 'both', protocols: ['hls'], mp4: true }, { id: 'half', protocols: ['hls'] }])
+  assert.deepEqual(parseIndex(JSON.parse(JSON.stringify(idx))).titles, idx.titles)
 })
