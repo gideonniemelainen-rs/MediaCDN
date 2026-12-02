@@ -1,0 +1,21 @@
+/* The Player page: the four quadrants and, beside them, a drawer of the videos each source offers. */
+.stage { flex: 1; display: flex; min-height: 0; }
+.stage .grid { flex: 1; min-width: 0; }
+.drawer { flex: none; width: 300px; display: flex; flex-direction: column; background: #161616; border-left: 1px solid #2a2a2a; min-height: 0; }
+.drawer.closed { width: 30px; }
+.drawer-toggle { background: none; border: 0; color: #ccc; cursor: pointer; padding: 8px 6px; text-align: left; font-size: 14px; }
+.drawer.closed .drawer-toggle { writing-mode: vertical-rl; padding: 12px 6px; }
+.drawer-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #2a2a2a; }
+.drawer-head strong { flex: 1; }
+.drawer-body { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+.drawer-source h3 { margin: 12px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #9aa; }
+.drawer-status { margin: 2px 0; font-size: 12px; color: #999; }
+.drawer-status.error { color: #e88; }
+.drawer-title { margin: 6px 0; }
+.drawer-title .name { display: block; font-size: 13px; }
+.drawer-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.drawer-chips button { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid #444; background: #222; color: #ddd; cursor: pointer; }
+.drawer-chips button:hover { border-color: #4ea1ff; }
+.drawer-chips button[aria-pressed="true"] { background: #1f4e82; border-color: #4ea1ff; color: #fff; }
+.drawer-foot { padding: 6px 8px; border-top: 1px solid #2a2a2a; font-size: 12px; color: #999; }
+.drawer-hint { font-size: 12px; color: #999; margin: 6px 0; }

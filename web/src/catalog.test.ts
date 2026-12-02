@@ -86,7 +86,7 @@ describe('index-driven deliveries', () => {
     expect(pickForPreset('bbb', 'local')?.id).toBe('bbb-hls')
     expect(pickForPreset('live', 'direct')?.id).toBe('dashif-live')
     expect(pickForPreset('bbb', 'local', 'hls')?.id).toBe('bbb-hls')
-    expect(pickForPreset('bbb', 'local', 'progressive')).toBeUndefined() // a format the delivery does not offer for the title
+    expect(pickForPreset('bbb', 'local', 'mp4')).toBeUndefined() // a format the delivery does not offer for the title
     expect(pickForPreset('live', 'local')?.id).toBe('live-bbb')
     expect(pickForPreset('llamigos', 'local')).toBeUndefined() // not packaged
     expect(pickForPreset('bbb', 'cdn-public')).toBeUndefined() // no CDN base configured in tests

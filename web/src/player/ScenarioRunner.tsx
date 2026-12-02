@@ -24,6 +24,7 @@ export function whyNot(state: Exclude<NetworkState, { kind: 'ready' }>): string 
 
 /** What the runner draws; the container below owns the timers and the calls. */
 export function ScenarioView({ scenarios, scenario, phase, rows, message, onSelect, onStart, onReset }: {
+  scenarios: readonly Scenario[]
   scenario: Scenario
   phase: Phase
   rows: ScoreRow[]

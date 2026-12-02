@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { DELIVERY_LABEL } from './deliveries'
-import { findStream, pickForPreset } from './indexStore'
+import { findStream } from './indexStore'
 import { BenchPanel } from './BenchPanel'
 import { NetworkPanel } from './network/NetworkPanel'
 import { useAuth } from './auth/useAuth'
 import { TelemetryPanel } from './TelemetryPanel'
 import NavBar from './NavBar'
 import { PlayerGrid } from './player/PlayerGrid'
-import { PlayerToolbar } from './player/PlayerToolbar'
+import { BenchToolbar } from './player/BenchToolbar'
 import { Preflight } from './player/Preflight'
 import { ScenarioRunner } from './player/ScenarioRunner'
 import { ThrottleTimeline } from './player/ThrottleTimeline'
@@ -17,12 +17,11 @@ import './player/dock.css'
 import './player/present.css'
 import type { Scenario } from './player/scenarios'
 import { telemetry } from './telemetry/store'
-import { PLAYBACK_LAYOUTS } from './player/layouts'
-import { layoutFor, panelsFor, readView, withView, type Compare, type Mode, type PlayerView, type StatsView } from './player/mode'
+import { layoutFor, panelsFor, readView, withView, type Compare, type PlayerView, type StatsView } from './player/mode'
 import './index.css'
 
-export default function App() {
-  const { launch, state, dispatch, uncapped, setUncappedChoice, settings, player, adMessage, setAdMessage, triggerAd, applyLayout, changeDelivery, indexed, statusOf, reload } = usePlayerState()
+export default function BenchPage() {
+  const { launch, state, dispatch, uncapped, setUncappedChoice, settings, adMessage, setAdMessage, applyLayout, changeDelivery, indexed, statusOf, reload } = usePlayerState()
   const auth = useAuth()
   const isAdmin = auth.status === 'signedIn' && auth.user.role === 'admin'
   // What the page is doing (watching, or comparing something) is in the address, so a trial run can be reopened as it was set up.
@@ -34,15 +33,13 @@ export default function App() {
   const local = statusOf('local')
   const localTitles: Titles = local.state === 'ready' ? { state: 'ready', count: local.count } : local.state === 'error' ? { state: 'error', message: local.message } : { state: 'loading' }
 
-  function changeView(next: PlayerView, { apply }: { apply: boolean }) {
-    setView(next)
-    if (apply && next.mode === 'benchmark') void applyLayout(layoutFor(next.compare))
+  // Choosing a comparison sets the quadrants up for it, so they are comparable from the start.
+  const onCompare = (compare: Compare) => {
+    setView({ ...view, compare })
+    void applyLayout(layoutFor(compare))
   }
-  // Entering Benchmark sets the quadrants up for the comparison already chosen, so they are comparable from the start.
-  const onMode = (mode: Mode) => changeView({ ...view, mode }, { apply: mode === 'benchmark' })
-  const onCompare = (compare: Compare) => changeView({ ...view, compare }, { apply: true })
-  const onStats = (stats: StatsView) => changeView({ ...view, stats }, { apply: false })
-  const onPresent = () => changeView({ ...view, present: !view.present }, { apply: false })
+  const onStats = (stats: StatsView) => setView({ ...view, stats })
+  const onPresent = () => setView({ ...view, present: !view.present })
   // Esc leaves presenting: the controls are hidden, so the way out must not depend on finding them.
   useEffect(() => {
     if (!view.present) return
@@ -57,12 +54,12 @@ export default function App() {
     window.history.replaceState(null, '', `${window.location.pathname}${withView(window.location.search, view)}`)
   }, [view])
 
-  // A trial run reopened from its address (?mode=benchmark&compare=…) is set up as it was, unless it names a stream of its own.
+  // A trial run reopened from its address (/bench/?compare=…) is set up as it was, unless it names a stream of its own.
   const reopened = useRef(false)
   useEffect(() => {
     if (reopened.current) return
     reopened.current = true
-    if (view.mode === 'benchmark' && !launch.stream) void applyLayout(layoutFor(view.compare))
+    if (!launch.stream) void applyLayout(layoutFor(view.compare))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
   }, [])
 
@@ -76,22 +73,14 @@ export default function App() {
 
   return (
     <div className={`app${view.present ? ' present' : ''}${hasDock ? ' dock-open' : ''}`}>
-      {!view.present && <NavBar current="player" />}
-      <PlayerToolbar
+      {!view.present && <NavBar current="bench" />}
+      <BenchToolbar
         view={view}
         isAdmin={isAdmin}
         uncapped={uncapped}
-        adsEnabled={player.adsEnabled}
-        adBusy={!!state.ad}
-        onMode={onMode}
         onCompare={onCompare}
         onStats={onStats}
-        onLayout={(id) => {
-          const layout = PLAYBACK_LAYOUTS.find((l) => l.id === id)
-          if (layout) void applyLayout(layout)
-        }}
         onUncapped={setUncappedChoice}
-        onTriggerAd={triggerAd}
         onPresent={onPresent}
         status={
           <>

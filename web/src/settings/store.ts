@@ -129,6 +129,8 @@ export function startSettingsSync(minMs = 5000): () => void {
 
 export interface PlayerSettings {
   adsEnabled: boolean
+  /** About how often the Player page plays an ad; 0 is never. */
+  adIntervalSec: number
   adsBase: string
   uncappedDefault: boolean
 }
@@ -145,7 +147,7 @@ let playerCache: PlayerSettings | undefined
 export function playerSettings(): PlayerSettings {
   playerCache ??= resolve(
     'player',
-    { adsEnabled: true, adsBase: trim(env.VITE_ADS_BASE) ?? deliveryBase('local') ?? 'http://localhost:8788', uncappedDefault: false } satisfies Values,
+    { adsEnabled: true, adIntervalSec: 120, adsBase: trim(env.VITE_ADS_BASE) ?? deliveryBase('local') ?? 'http://localhost:8788', uncappedDefault: false } satisfies Values,
     overrides.player,
   ) as unknown as PlayerSettings
   return playerCache

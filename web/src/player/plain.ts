@@ -6,7 +6,7 @@ import type { TelemetryEvent } from '../telemetry/types'
 export type BufferLevel = 'healthy' | 'low' | 'empty'
 
 export interface PlainStats {
-  /** "HTTP/3", or null before a request has said. */
+  /** "HTTP/3", or null before a request has said; "One file" for a single-file MP4, which makes no segment requests to say. */
   protocol: string | null
   /** The picture's height now, in pixels. */
   height: number | null
@@ -41,7 +41,7 @@ export function plainStats(events: readonly TelemetryEvent[], slot: number, now:
   const bufferS = num(lastSample?.data.bufferedAhead)
   const lastBuffering = session.findLast((e) => e.type === 'buffering-start' || e.type === 'buffering-end')
   return {
-    protocol: summary.transport ? (PROTOCOL[summary.transport] ?? null) : null,
+    protocol: session.some((e) => e.type === 'variant-change' && e.data.fixed === true) ? 'One file' : summary.transport ? (PROTOCOL[summary.transport] ?? null) : null,
     height,
     bestHeight: heights.length ? Math.max(...heights) : null,
     bufferS,

@@ -79,7 +79,8 @@ export const GROUPS: Readonly<Record<GroupName, Group>> = {
   player: {
     label: 'Player',
     fields: [
-      bool('adsEnabled', 'Ads', 'Off hides the ad button.'),
+      bool('adsEnabled', 'Ads', 'Off stops the Player page playing ads.'),
+      { key: 'adIntervalSec', label: 'Seconds between ads', help: 'The Player page plays an ad over one of its quadrants about this often, to look like a real streaming workload. 0 turns the automatic ads off.', type: { kind: 'int', min: 0, max: 3600 } },
       url('adsBase', 'Ads base URL', 'Where the ad inventory (ads.json) and clips are served from.'),
       bool('uncappedDefault', 'Start uncapped', 'Start with the 360p cap on unfocused quadrants lifted.'),
     ],

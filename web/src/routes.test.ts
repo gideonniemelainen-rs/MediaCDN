@@ -4,6 +4,8 @@ import { ROUTES, routeFor } from './routes'
 describe('routeFor', () => {
   it('maps each page path, with or without a trailing slash', () => {
     expect(routeFor('/')).toBe('player')
+    expect(routeFor('/bench/')).toBe('bench')
+    expect(routeFor('/bench')).toBe('bench')
     expect(routeFor('/upload')).toBe('upload')
     expect(routeFor('/upload/')).toBe('upload')
     expect(routeFor('/titles/')).toBe('titles')

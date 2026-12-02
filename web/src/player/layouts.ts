@@ -24,15 +24,6 @@ export interface Layout {
   comparing: boolean
 }
 
-const same = (entry: string, delivery?: Delivery): LayoutSlot[] => Array.from({ length: 4 }, () => ({ entry, delivery }))
-
-/** For watching: what the quadrants show, not a comparison of them. */
-export const PLAYBACK_LAYOUTS: readonly Layout[] = [
-  { id: 'same', label: '4× same title', slots: same('bbb'), comparing: false },
-  // Live is only simulated by the local origin.
-  { id: 'mixed', label: 'Mixed VOD + live', slots: ['llamigos', 'agent-327', 'bbb', 'live'].map((entry) => ({ entry, delivery: 'local' as const })), comparing: false },
-]
-
 /** One title over the lab's h1, h2 and h3 listeners, and the plain local origin for reference. */
 export const TRANSPORT_SLOTS: LayoutSlot[] = (['h1', 'h2', 'h3', null] as const).map((transport) => ({ entry: 'bbb', delivery: 'local' as const, transport }))
 

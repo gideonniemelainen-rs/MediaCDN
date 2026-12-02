@@ -15,6 +15,10 @@ describe('plainStats', () => {
     expect(plainStats([...base, req('h1')], 0, 5_000)?.protocol).toBe('HTTP/1.1')
     expect(plainStats(base, 0, 5_000)?.protocol).toBeNull()
   })
+  it('calls a single-file MP4 "One file", since it makes no requests that could say what connection it used', () => {
+    const mp4 = [ev('load-start', 0), ev('first-frame', 1_000), ev('variant-change', 1_000, { height: 720, fixed: true })]
+    expect(plainStats(mp4, 0, 5_000)?.protocol).toBe('One file')
+  })
   it('reads the picture height and stored video from the latest sample, and remembers the best height', () => {
     const e = [...base, ev('variant-change', 3_000, { height: 360 }), ev('sample', 4_000, { height: 360, bufferedAhead: 7.2 })]
     expect(plainStats(e, 0, 5_000)).toMatchObject({ height: 360, bestHeight: 720, bufferS: 7.2, buffer: 'healthy', started: true })

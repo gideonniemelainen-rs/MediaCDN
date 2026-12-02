@@ -72,9 +72,9 @@ export function PlayerGrid({ state, dispatch, uncapped, stats, pickers, pin, cha
                         {t}
                       </option>
                     ))}
-              </div>
-              )}
-              {pin && (
+                  </select>
+                )}
+                {pin && (
                 <select
                   aria-label={`Quadrant ${slot + 1} quality`}
                   title="Adaptive steps down when the network gets worse; pinned always plays the best quality, whatever happens"
@@ -100,6 +100,7 @@ export function PlayerGrid({ state, dispatch, uncapped, stats, pickers, pin, cha
               </select>
             </div>
             )}
+            {!stream && !pickers && <div className="msg">Pick a video from the list</div>}
             <QuadrantPlayer
               slot={slot}
               streamId={stream?.id}
