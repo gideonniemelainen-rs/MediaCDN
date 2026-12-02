@@ -3,6 +3,7 @@ import { applyNetwork, cancelSchedule, fetchNetwork, startSchedule, turnNetworkO
 import { networkRecorder } from '../network/live'
 import { telemetry } from '../telemetry/store'
 import { SCENARIOS, captionAt, scenarioById, type Scenario } from './scenarios'
+import { Scorecard } from './ScoreView'
 import { scorecard, type ScoreRow } from './scorecard'
 import './scenario.css'
 
@@ -71,20 +72,10 @@ export function ScenarioView({ scenario, phase, rows, message, onSelect, onStart
         </>
       )}
       {phase.kind === 'done' && (
-        <div className="scorecard">
-          <h3>What each player did</h3>
-          {rows.length === 0 ? <p className="muted">Nothing was playing.</p> : rows.map((r) => (
-            <div key={r.slot} className="score-row">
-              <strong>
-                Quadrant {r.slot + 1}: {r.label}
-              </strong>
-              {r.sentences.map((s) => (
-                <p key={s}>{s}</p>
-              ))}
-            </div>
-          ))}
+        <>
+          <Scorecard rows={rows} />
           <p className="muted">Keep this run with Save run in the telemetry panel below. The conditions each change set are in it.</p>
-        </div>
+        </>
       )}
       <p className="muted">Simulated network on this machine, not a benchmark: the players share its CPU{scenario.link === 'shared' ? ' and one link' : ', each connection type on a link of its own'}.</p>
     </div>
